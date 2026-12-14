@@ -87,6 +87,7 @@ export const App: React.FC = () => {
   const [drawingTool, setDrawingTool] = useState<DrawingToolMode>('CURSOR');
   const [openPopover, setOpenPopover] = useState<'TF' | 'IND' | 'AUTOPAUSE' | null>(null);
   const [showSettlement, setShowSettlement] = useState<boolean>(false);
+  const [showCalendarPrompt, setShowCalendarPrompt] = useState<boolean>(false);
   const [inspectedMacroAsset, setInspectedMacroAsset] = useState<MacroModalViewId | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ time: number; seq: number } | null>(null);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
@@ -175,14 +176,13 @@ export const App: React.FC = () => {
   // Enqueue newly arrived exogenous breaking headlines to pop out one-by-one!
   const newsClockBucket = activeSession ? Math.floor(activeSession.currentClock / 300) * 300 : 0;
   useEffect(() => {
-    if (!activeSession || warmupClock !== null) return;
+    if (!activeSession || warmupClock !== null || showCalendarPrompt) return;
     const feed = buildLiveNewsFeed(activeSession.currentClock, 20);
 
     if (newsSeededSessionRef.current !== activeSession.id) {
       newsSeededSessionRef.current = activeSession.id;
       seenNewsIdsRef.current = new Set(feed.map((f) => f.id));
       newsQueueRef.current = [];
-      // Pop the single most recent headline on session entry so user immediately feels the live wire atmosphere
       if (newsPopupEnabled && feed.length > 0) {
         setActivePopupNews(feed[0]);
       }
@@ -198,10 +198,8 @@ export const App: React.FC = () => {
     }
 
     if (newlyArrived.length > 0 && newsPopupEnabled) {
-      // Chronological order so headlines pop out in exact sequence one by one
       newlyArrived.sort((a, b) => a.time - b.time);
       newsQueueRef.current.push(...newlyArrived);
-      // Cap backlog when user fast-forwards several days at once
       if (newsQueueRef.current.length > 5) {
         newsQueueRef.current = newsQueueRef.current.slice(-5);
       }
@@ -211,7 +209,7 @@ export const App: React.FC = () => {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSession?.id, newsClockBucket, warmupClock, newsPopupEnabled]);
+  }, [activeSession?.id, newsClockBucket, warmupClock, showCalendarPrompt, newsPopupEnabled]);
 
   // Auto-advance staggered breaking news popup queue (pauses while hovered!)
   useEffect(() => {
@@ -355,6 +353,7 @@ export const App: React.FC = () => {
     setShowSettlement(false);
     setIsLoading(false);
     setWarmupClock(ds.flythroughStartClock);
+    setShowCalendarPrompt(true);
   };
 
   const handleResumeSession = async (saved: ReplaySession) => {
@@ -507,6 +506,7 @@ export const App: React.FC = () => {
     setActiveSession(null);
     setDataset(null);
     setShowSettlement(false);
+    setShowCalendarPrompt(false);
   };
 
   const handleFinishSession = async () => {
@@ -1287,12 +1287,63 @@ export const App: React.FC = () => {
         />
       )}
 
+      {/* Warmup-time Structured Economic Calendar Opt-in Prompt (background K-lines keep sweeping!) */}
+      {showCalendarPrompt && (
+        <div className="warmup-calendar-overlay">
+          <div className="warmup-calendar-card">
+            <div className="warmup-cal-header">
+              <Calendar size={18} />
+              <h3>是否开启「结构化财经日历」面板？</h3>
+            </div>
+            <p className="warmup-cal-desc">
+              开启后将在底部新增美国 CPI、非农（NFP）与 FOMC 利率决议日程表，未到公布时刻严格隐藏公布值，并支持公布前自动暂停。
+            </p>
+            <div className="warmup-cal-hint">
+              {warmupClock !== null
+                ? '背景正在为你推演前序走势，选择完毕即可直接进入交易'
+                : '前序走势已准备就绪，选完即可开始交易（盘中亦可在顶栏随时切换）'}
+            </div>
+            <div className="warmup-cal-actions">
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => {
+                  setActiveSession((prev) => (prev ? { ...prev, calendarEnabled: false } : prev));
+                  setShowCalendarPrompt(false);
+                }}
+              >
+                暂不开启（纯净看盘）
+              </button>
+              <button
+                type="button"
+                className="primary-btn"
+                onClick={() => {
+                  setActiveSession((prev) => (prev ? { ...prev, calendarEnabled: true } : prev));
+                  setShowCalendarPrompt(false);
+                  pushToast('已开启底部「结构化财经日历」面板', 'success');
+                }}
+              >
+                开启财经日历
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showSettlement && (
         <SettlementModal
           session={activeSession}
           markPrice={markPrice}
           onCloseModal={() => setShowSettlement(false)}
           onBackToLauncher={handleBackToLauncher}
+          onRenameSession={(newName: string) => {
+            const trimmed = newName.trim();
+            if (!trimmed) return;
+            setActiveSession((prev) =>
+              prev ? { ...prev, name: trimmed, updatedAt: Date.now() } : prev
+            );
+            pushToast(`存档名称已更新为「${trimmed}」`, 'success');
+          }}
           onJumpToTrade={(time: number) =>
             setFocusRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
           }

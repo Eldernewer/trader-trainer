@@ -184,6 +184,70 @@ export const HISTORICAL_MACRO_EVENTS: MacroEvent[] = [
     forecast: '5.25%',
     actual: '5.00%',
   },
+
+  // 2025 Key Macro Windows
+  {
+    id: 'cpi_2025_01_15',
+    time: utc(2025, 1, 15, 13, 30),
+    title: '美国 12月 CPI 年率 (未季调)',
+    category: 'CPI',
+    impact: 3,
+    previous: '2.7%',
+    forecast: '2.9%',
+    actual: '2.9%',
+  },
+  {
+    id: 'fomc_2025_03_19',
+    time: utc(2025, 3, 19, 18, 0),
+    title: '美联储 FOMC 利率决议与经济预测点阵图',
+    category: 'FOMC',
+    impact: 3,
+    previous: '4.50%',
+    forecast: '4.50%',
+    actual: '4.50%',
+  },
+  {
+    id: 'fomc_2025_09_17',
+    time: utc(2025, 9, 17, 18, 0),
+    title: '美联储 FOMC 利率决议 (重启降息 25bp)',
+    category: 'FOMC',
+    impact: 3,
+    previous: '4.50%',
+    forecast: '4.25%',
+    actual: '4.25%',
+  },
+
+  // 2026 Key Macro Windows
+  {
+    id: 'cpi_2026_03_11',
+    time: utc(2026, 3, 11, 12, 30),
+    title: '美国 2月 CPI 年率 (未季调)',
+    category: 'CPI',
+    impact: 3,
+    previous: '2.5%',
+    forecast: '2.4%',
+    actual: '2.4%',
+  },
+  {
+    id: 'fomc_2026_06_17',
+    time: utc(2026, 6, 17, 18, 0),
+    title: '美联储 FOMC 利率决议与政策声明',
+    category: 'FOMC',
+    impact: 3,
+    previous: '4.00%',
+    forecast: '3.75%',
+    actual: '3.75%',
+  },
+  {
+    id: 'nfp_2026_09_04',
+    time: utc(2026, 9, 4, 12, 30),
+    title: '美国 8月 季调后非农就业人口 (NFP)',
+    category: 'NFP',
+    impact: 3,
+    previous: '16.5万',
+    forecast: '15.8万',
+    actual: '14.2万',
+  },
 ];
 
 export function getMacroEventsForRange(startTime: number, endTime: number): MacroEvent[] {

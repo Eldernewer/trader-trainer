@@ -142,8 +142,12 @@ function buildSyntheticFallbackDataset(
     driftBias = month === 11 ? -0.00014 : -0.00003;
   } else if (year === 2023) {
     anchor = 28500;
-  } else if (year >= 2024) {
-    anchor = month >= 8 ? 60500 : 45500;
+  } else if (year === 2024) {
+    anchor = month >= 8 ? 62500 : 48500;
+  } else if (year === 2025) {
+    anchor = 94500;
+  } else {
+    anchor = 104500;
   }
 
   // Deterministic PRNG seeded by timestamp

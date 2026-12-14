@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Award, Crosshair, RotateCcw, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Award, Check, Crosshair, Edit3, RotateCcw, X } from 'lucide-react';
 import { computeSessionAnalytics } from '../engine/analytics';
 import { ReplaySession } from '../types/trading';
 import {
@@ -15,6 +15,7 @@ interface SettlementModalProps {
   markPrice: number;
   onCloseModal: () => void;
   onBackToLauncher: () => void;
+  onRenameSession: (newName: string) => void;
   onJumpToTrade: (time: number) => void;
 }
 
@@ -23,8 +24,19 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
   markPrice,
   onCloseModal,
   onBackToLauncher,
+  onRenameSession,
   onJumpToTrade,
 }) => {
+  const [nameInput, setNameInput] = useState<string>(session.name);
+  const [justSaved, setJustSaved] = useState<boolean>(false);
+
+  const handleSaveName = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nameInput.trim()) return;
+    onRenameSession(nameInput.trim());
+    setJustSaved(true);
+    setTimeout(() => setJustSaved(false), 2000);
+  };
   const stats = useMemo(
     () => computeSessionAnalytics(session, markPrice),
     [session, markPrice]
@@ -74,6 +86,31 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
             <X size={18} />
           </button>
         </div>
+
+        {/* Post-Session Custom Archive Naming */}
+        <form className="settlement-rename-bar" onSubmit={handleSaveName}>
+          <label>
+            <Edit3 size={13} /> 复盘存档命名：
+          </label>
+          <input
+            type="text"
+            value={nameInput}
+            onChange={(e) => {
+              setNameInput(e.target.value);
+              setJustSaved(false);
+            }}
+            placeholder="为本次复盘起个名字（如：突破追高复盘 / 顺势纪律局）"
+          />
+          <button type="submit" className={justSaved ? 'saved' : ''}>
+            {justSaved ? (
+              <>
+                <Check size={13} /> 已保存
+              </>
+            ) : (
+              '保存名称'
+            )}
+          </button>
+        </form>
 
         {/* Core KPI Grid */}
         <div className="kpi-grid">
