@@ -37,6 +37,7 @@ import {
   saveIndicatorPrefs,
 } from './data/indicatorPrefs';
 import { getMacroEventsForRange } from './data/macroCalendar';
+import { buildLiveNewsFeed } from './data/newsWire';
 import { deleteSession, listSessions, saveSession } from './data/storage';
 import { getBucketTime, getCurrentMarkPrice, lowerBoundTime } from './engine/aggregator';
 import {
@@ -92,6 +93,8 @@ export const App: React.FC = () => {
 
   const sessionRef = useRef<ReplaySession | null>(null);
   sessionRef.current = activeSession;
+  const seenNewsIdsRef = useRef<Set<string>>(new Set());
+  const newsSeededSessionRef = useRef<string | null>(null);
 
   const pushToast = useCallback((text: string, tone: ToastNotice['tone'] = 'info') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -118,6 +121,28 @@ export const App: React.FC = () => {
     }, 350);
     return () => clearTimeout(timer);
   }, [activeSession]);
+
+  // Pop real-time breaking news toast when a newly released urgent flash arrives during playback
+  const newsClockBucket = activeSession ? Math.floor(activeSession.currentClock / 300) * 300 : 0;
+  useEffect(() => {
+    if (!activeSession || !dataset || warmupClock !== null) return;
+    const feed = buildLiveNewsFeed(activeSession.currentClock, dataset.minuteBars, 12);
+
+    if (newsSeededSessionRef.current !== activeSession.id) {
+      newsSeededSessionRef.current = activeSession.id;
+      seenNewsIdsRef.current = new Set(feed.map((f) => f.id));
+      return;
+    }
+
+    for (const item of feed) {
+      if (!seenNewsIdsRef.current.has(item.id)) {
+        seenNewsIdsRef.current.add(item.id);
+        if (item.urgent) {
+          pushToast(`📰 [${item.tag}] ${item.text}`, 'warn');
+        }
+      }
+    }
+  }, [activeSession?.id, newsClockBucket, dataset, warmupClock, pushToast]);
 
   const updateIndicators = useCallback((nextInd: IndicatorConfig) => {
     saveIndicatorPrefs(nextInd);
