@@ -261,11 +261,14 @@ describe('Perpetual futures matching engine', () => {
     expect(floorBtcQty(0.00009)).toBe(0);
   });
 
-  it('news wire never leaks headlines after the simulation clock', () => {
+  it('exogenous news wire never leaks headlines after the simulation clock and excludes raw macro readouts', () => {
     const clock = Date.UTC(2022, 10, 9, 12, 0, 0) / 1000; // before Binance abandons FTX deal (21:00 UTC)
-    const feed = buildLiveNewsFeed(clock, [], 40);
+    const feed = buildLiveNewsFeed(clock, 40);
+    expect(feed.length).toBeGreaterThan(0);
     expect(feed.every((n) => n.time <= clock)).toBe(true);
-    expect(feed.some((n) => n.id === 'nw_2022_1108_loi')).toBe(true);
-    expect(feed.some((n) => n.id === 'nw_2022_1109_drop')).toBe(false);
+    expect(feed.some((n) => n.id === 'ev_2022_1108_2')).toBe(true);
+    expect(feed.some((n) => n.id === 'ev_2022_1109')).toBe(false);
+    // Ensure we never spam raw DXY/NASDAQ/BTC price readouts in the news wire
+    expect(feed.every((n) => !n.text.includes('美元指数 DXY 报') && !n.text.includes('BTC 现报'))).toBe(true);
   });
 });

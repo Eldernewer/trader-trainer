@@ -18,14 +18,12 @@ import {
   getMacroCandlesAtClock,
 } from '../data/macroMarkets';
 import { buildLiveNewsFeed } from '../data/newsWire';
-import { Candle } from '../types/trading';
 import { formatUTC } from '../utils/format';
 import { MacroModalViewId } from './MacroMonitorWidget';
 
 interface MacroInspectorModalProps {
   initialView: MacroModalViewId;
   currentClock: number;
-  minuteBars: Candle[];
   onClose: () => void;
 }
 
@@ -40,7 +38,6 @@ const LOOKBACK_OPTIONS = [
 export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
   initialView,
   currentClock,
-  minuteBars,
   onClose,
 }) => {
   const [activeView, setActiveView] = useState<MacroModalViewId>(initialView);
@@ -52,8 +49,8 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
 
   const snapshots = useMemo(() => getAllMacroSnapshots(currentClock), [currentClock]);
   const fullNews = useMemo(
-    () => buildLiveNewsFeed(currentClock, minuteBars, 40),
-    [currentClock, minuteBars]
+    () => buildLiveNewsFeed(currentClock, 40),
+    [currentClock]
   );
 
   const meta = useMemo(
@@ -262,22 +259,23 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
               <small className="text-up">实时滚动</small>
             </div>
             <strong>{fullNews.length} 条</strong>
-            <div className="macro-tab-name">7×24 即时快讯电报</div>
+            <div className="macro-tab-name">突发大事件快讯流</div>
           </button>
         </div>
 
         {activeView === 'NEWS' ? (
           <div className="full-news-wire-panel">
             {fullNews.length === 0 ? (
-              <div className="table-empty">暂无近期即时快讯</div>
+              <div className="table-empty">暂无近期突发大事件快讯</div>
             ) : (
               <div className="full-news-timeline">
                 {fullNews.map((nw) => (
                   <div key={nw.id} className={`timeline-news-item ${nw.urgent ? 'urgent' : ''}`}>
                     <div className="timeline-news-meta">
                       <span className="timeline-time">{formatUTC(nw.time)}</span>
-                      <span className={`news-tag tag-${nw.tag}`}>{nw.tag}</span>
-                      {nw.urgent && <span className="urgent-pill">重要</span>}
+                      <span className={`news-tag tag-${nw.tag.replace('/', '_')}`}>{nw.tag}</span>
+                      <strong className="timeline-headline">{nw.title}</strong>
+                      {nw.urgent && <span className="urgent-pill">重磅</span>}
                     </div>
                     <p>{nw.text}</p>
                   </div>

@@ -1,15 +1,20 @@
-import React, { useMemo } from 'react';
-import { ExternalLink, Globe, Radio } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, BellOff, ExternalLink, Globe, Radio } from 'lucide-react';
 import { MacroAssetId, MacroSnapshot, getAllMacroSnapshots } from '../data/macroMarkets';
 import { NewsFlashItem, buildLiveNewsFeed } from '../data/newsWire';
-import { Candle } from '../types/trading';
 
 export type MacroModalViewId = MacroAssetId | 'NEWS';
 
 interface MacroMonitorWidgetProps {
   currentClock: number;
-  minuteBars: Candle[];
+  newsPopupEnabled: boolean;
+  onToggleNewsPopup: () => void;
   onInspectView: (viewId: MacroModalViewId) => void;
+}
+
+interface PulseRecord {
+  seq: number;
+  dir: 'up' | 'down' | 'rate';
 }
 
 function buildSparklinePath(values: number[], width = 50, height = 17): { path: string; up: boolean } {
@@ -39,13 +44,19 @@ function formatHmUTC(ts: number): string {
   return `${hh}:${mm}`;
 }
 
+function parseNumeric(text: string): number {
+  const n = parseFloat(text.replace(/[^0-9.-]/g, ''));
+  return Number.isFinite(n) ? n : 0;
+}
+
 export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
   currentClock,
-  minuteBars,
+  newsPopupEnabled,
+  onToggleNewsPopup,
   onInspectView,
 }) => {
-  // Recompute at 15-minute buckets so fast 1m ticks stay ultra-lightweight
-  const clockBucket = Math.floor(currentClock / 900) * 900 || currentClock;
+  // Update every 5 simulated minutes so DXY / NASDAQ / SPX pulse visibly during playback
+  const clockBucket = Math.floor(currentClock / 300) * 300 || currentClock;
 
   const snapshots: MacroSnapshot[] = useMemo(
     () => getAllMacroSnapshots(clockBucket),
@@ -53,9 +64,51 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
   );
 
   const newsItems: NewsFlashItem[] = useMemo(
-    () => buildLiveNewsFeed(clockBucket, minuteBars, 8),
-    [clockBucket, minuteBars]
+    () => buildLiveNewsFeed(clockBucket, 10),
+    [clockBucket]
   );
+
+  // Track previous macro values to trigger scale-up/scale-down pulse animation on every change
+  const prevValuesRef = useRef<Partial<Record<MacroAssetId, { text: string; num: number }>>>({});
+  const [pulseMap, setPulseMap] = useState<Partial<Record<MacroAssetId, PulseRecord>>>({});
+
+  useEffect(() => {
+    const nextUpdates: Partial<Record<MacroAssetId, PulseRecord>> = {};
+    let hasAnyChange = false;
+
+    for (const item of snapshots) {
+      const num = parseNumeric(item.valueText);
+      const prev = prevValuesRef.current[item.id];
+      if (prev && prev.text !== item.valueText) {
+        hasAnyChange = true;
+        const dir: PulseRecord['dir'] = item.isRate
+          ? 'rate'
+          : num >= prev.num
+            ? 'up'
+            : 'down';
+        nextUpdates[item.id] = {
+          seq: (pulseMap[item.id]?.seq ?? 0) + 1,
+          dir,
+        };
+      }
+      prevValuesRef.current[item.id] = { text: item.valueText, num };
+    }
+
+    if (hasAnyChange) {
+      setPulseMap((prev) => {
+        const merged = { ...prev };
+        for (const [k, v] of Object.entries(nextUpdates)) {
+          const id = k as MacroAssetId;
+          merged[id] = {
+            seq: (prev[id]?.seq ?? 0) + 1,
+            dir: v!.dir,
+          };
+        }
+        return merged;
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshots]);
 
   return (
     <div className="macro-widget-box">
@@ -83,12 +136,15 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
             : item.changePct >= 0
               ? '#0ecb81'
               : '#f6465d';
+          const pulse = pulseMap[item.id];
 
           return (
             <button
               key={item.id}
               type="button"
-              className="macro-row-btn"
+              className={`macro-row-btn ${
+                pulse && pulse.seq > 0 ? `row-pulse-${pulse.dir}` : ''
+              }`}
               onClick={() => onInspectView(item.id)}
               title={`点击打开 ${item.name} 走势图`}
             >
@@ -109,7 +165,16 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
               </svg>
 
               <div className="macro-row-right">
-                <strong>{item.valueText}</strong>
+                <strong
+                  key={pulse ? `${item.id}_p_${pulse.seq}` : item.id}
+                  className={
+                    pulse && pulse.seq > 0
+                      ? `macro-val-pop pulse-dir-${pulse.dir}`
+                      : ''
+                  }
+                >
+                  {item.valueText}
+                </strong>
                 <small
                   className={
                     item.isRate
@@ -127,36 +192,50 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
         })}
       </div>
 
-      {/* Rolling Real-Time Intraday News Wire */}
+      {/* Rolling Real-Time Exogenous News Wire */}
       <div className="live-news-ticker-box">
         <div className="live-news-header">
           <div className="live-news-title">
             <span className="live-pulse-dot" />
             <Radio size={12} />
-            <span>7×24 即时快讯</span>
+            <span>突发快讯流</span>
           </div>
-          <button
-            type="button"
-            className="macro-expand-btn"
-            onClick={() => onInspectView('NEWS')}
-          >
-            全部 ({newsItems.length})
-          </button>
+          <div className="live-news-header-actions">
+            <button
+              type="button"
+              className={`news-popup-toggle ${newsPopupEnabled ? 'on' : ''}`}
+              onClick={onToggleNewsPopup}
+              title={newsPopupEnabled ? '已开启快讯逐条弹出提示（点击静音）' : '已静音弹窗（点击开启）'}
+            >
+              {newsPopupEnabled ? <Bell size={11} /> : <BellOff size={11} />}
+              <span>{newsPopupEnabled ? '弹窗开' : '静音'}</span>
+            </button>
+            <button
+              type="button"
+              className="macro-expand-btn"
+              onClick={() => onInspectView('NEWS')}
+            >
+              全部 ({newsItems.length})
+            </button>
+          </div>
         </div>
 
         <div className="live-news-scroll" onClick={() => onInspectView('NEWS')}>
           {newsItems.length === 0 ? (
-            <div className="news-empty-line">当前盘面平稳，等待最新快讯播报...</div>
+            <div className="news-empty-line">等待最新市场重磅消息...</div>
           ) : (
-            newsItems.slice(0, 4).map((nw, idx) => (
+            newsItems.slice(0, 3).map((nw, idx) => (
               <div
                 key={nw.id}
                 className={`news-flash-row ${idx === 0 ? 'latest' : ''} ${
                   nw.urgent ? 'urgent' : ''
                 }`}
               >
-                <span className="news-time">{formatHmUTC(nw.time)}</span>
-                <span className={`news-tag tag-${nw.tag}`}>{nw.tag}</span>
+                <div className="news-row-top-meta">
+                  <span className="news-time">{formatHmUTC(nw.time)}</span>
+                  <span className={`news-tag tag-${nw.tag.replace('/', '_')}`}>{nw.tag}</span>
+                  <strong className="news-row-headline">{nw.title}</strong>
+                </div>
                 <span className="news-text">{nw.text}</span>
               </div>
             ))

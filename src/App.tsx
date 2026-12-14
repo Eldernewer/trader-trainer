@@ -37,7 +37,7 @@ import {
   saveIndicatorPrefs,
 } from './data/indicatorPrefs';
 import { getMacroEventsForRange } from './data/macroCalendar';
-import { buildLiveNewsFeed } from './data/newsWire';
+import { NewsFlashItem, buildLiveNewsFeed } from './data/newsWire';
 import { deleteSession, listSessions, saveSession } from './data/storage';
 import { getBucketTime, getCurrentMarkPrice, lowerBoundTime } from './engine/aggregator';
 import {
@@ -90,11 +90,15 @@ export const App: React.FC = () => {
   const [inspectedMacroAsset, setInspectedMacroAsset] = useState<MacroModalViewId | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ time: number; seq: number } | null>(null);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
+  const [newsPopupEnabled, setNewsPopupEnabled] = useState<boolean>(true);
+  const [activePopupNews, setActivePopupNews] = useState<NewsFlashItem | null>(null);
+  const [popupHoverPaused, setPopupHoverPaused] = useState<boolean>(false);
 
   const sessionRef = useRef<ReplaySession | null>(null);
   sessionRef.current = activeSession;
   const seenNewsIdsRef = useRef<Set<string>>(new Set());
   const newsSeededSessionRef = useRef<string | null>(null);
+  const newsQueueRef = useRef<NewsFlashItem[]>([]);
 
   const pushToast = useCallback((text: string, tone: ToastNotice['tone'] = 'info') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -122,27 +126,62 @@ export const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, [activeSession]);
 
-  // Pop real-time breaking news toast when a newly released urgent flash arrives during playback
+  // Enqueue newly arrived exogenous breaking headlines to pop out one-by-one!
   const newsClockBucket = activeSession ? Math.floor(activeSession.currentClock / 300) * 300 : 0;
   useEffect(() => {
-    if (!activeSession || !dataset || warmupClock !== null) return;
-    const feed = buildLiveNewsFeed(activeSession.currentClock, dataset.minuteBars, 12);
+    if (!activeSession || warmupClock !== null) return;
+    const feed = buildLiveNewsFeed(activeSession.currentClock, 20);
 
     if (newsSeededSessionRef.current !== activeSession.id) {
       newsSeededSessionRef.current = activeSession.id;
       seenNewsIdsRef.current = new Set(feed.map((f) => f.id));
+      newsQueueRef.current = [];
+      // Pop the single most recent headline on session entry so user immediately feels the live wire atmosphere
+      if (newsPopupEnabled && feed.length > 0) {
+        setActivePopupNews(feed[0]);
+      }
       return;
     }
 
+    const newlyArrived: NewsFlashItem[] = [];
     for (const item of feed) {
       if (!seenNewsIdsRef.current.has(item.id)) {
         seenNewsIdsRef.current.add(item.id);
-        if (item.urgent) {
-          pushToast(`📰 [${item.tag}] ${item.text}`, 'warn');
-        }
+        newlyArrived.push(item);
       }
     }
-  }, [activeSession?.id, newsClockBucket, dataset, warmupClock, pushToast]);
+
+    if (newlyArrived.length > 0 && newsPopupEnabled) {
+      // Chronological order so headlines pop out in exact sequence one by one
+      newlyArrived.sort((a, b) => a.time - b.time);
+      newsQueueRef.current.push(...newlyArrived);
+      // Cap backlog when user fast-forwards several days at once
+      if (newsQueueRef.current.length > 5) {
+        newsQueueRef.current = newsQueueRef.current.slice(-5);
+      }
+      if (!activePopupNews) {
+        const nextItem = newsQueueRef.current.shift() ?? null;
+        if (nextItem) setActivePopupNews(nextItem);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSession?.id, newsClockBucket, warmupClock, newsPopupEnabled]);
+
+  // Auto-advance staggered breaking news popup queue (pauses while hovered!)
+  useEffect(() => {
+    if (!activePopupNews || popupHoverPaused) return;
+    const stayMs = activePopupNews.urgent ? 6200 : 4800;
+    const timer = setTimeout(() => {
+      setActivePopupNews(null);
+      if (newsQueueRef.current.length > 0) {
+        setTimeout(() => {
+          const nextItem = newsQueueRef.current.shift() ?? null;
+          if (nextItem) setActivePopupNews(nextItem);
+        }, 320);
+      }
+    }, stayMs);
+    return () => clearTimeout(timer);
+  }, [activePopupNews, popupHoverPaused]);
 
   const updateIndicators = useCallback((nextInd: IndicatorConfig) => {
     saveIndicatorPrefs(nextInd);
@@ -897,6 +936,62 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* Interactive Staggered Breaking News Pop-Up Card (one-by-one!) */}
+      {activePopupNews && newsPopupEnabled && (
+        <div
+          key={activePopupNews.id}
+          className={`breaking-news-popup ${activePopupNews.urgent ? 'urgent' : ''}`}
+          onMouseEnter={() => setPopupHoverPaused(true)}
+          onMouseLeave={() => setPopupHoverPaused(false)}
+          onClick={() => {
+            setActivePopupNews(null);
+            setInspectedMacroAsset('NEWS');
+          }}
+        >
+          <div className="breaking-popup-top">
+            <div className="breaking-popup-badges">
+              <span className="live-pulse-dot" />
+              <span className="breaking-label">突发快讯</span>
+              <span className={`news-tag tag-${activePopupNews.tag.replace('/', '_')}`}>
+                {activePopupNews.tag}
+              </span>
+              <span className="breaking-time">{formatUTC(activePopupNews.time)}</span>
+            </div>
+            <button
+              type="button"
+              className="breaking-dismiss-btn"
+              title="关闭此条快讯"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActivePopupNews(null);
+                if (newsQueueRef.current.length > 0) {
+                  setTimeout(() => {
+                    const nextItem = newsQueueRef.current.shift() ?? null;
+                    if (nextItem) setActivePopupNews(nextItem);
+                  }, 250);
+                }
+              }}
+            >
+              <X size={13} />
+            </button>
+          </div>
+          <h4>{activePopupNews.title}</h4>
+          <p>{activePopupNews.text}</p>
+          <div className="breaking-popup-footer">
+            <span>点击查看完整突发快讯流 →</span>
+            {newsQueueRef.current.length > 0 && (
+              <span className="queue-count-badge">+{newsQueueRef.current.length} 条待播</span>
+            )}
+          </div>
+          <div
+            className={`breaking-countdown-bar ${popupHoverPaused ? 'paused' : ''}`}
+            style={{
+              animationDuration: `${activePopupNews.urgent ? 6.2 : 4.8}s`,
+            }}
+          />
+        </div>
+      )}
+
       {/* Main Workspace */}
       <div className="terminal-body">
         <div className="workspace-left">
@@ -1074,7 +1169,16 @@ export const App: React.FC = () => {
           session={activeSession}
           markPrice={markPrice}
           currentClock={effectiveClock}
-          minuteBars={dataset.minuteBars}
+          newsPopupEnabled={newsPopupEnabled}
+          onToggleNewsPopup={() => {
+            setNewsPopupEnabled((prev) => {
+              if (prev) {
+                setActivePopupNews(null);
+                newsQueueRef.current = [];
+              }
+              return !prev;
+            });
+          }}
           disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
           onInspectMacro={(viewId) => setInspectedMacroAsset(viewId)}
           onChangeMarginMode={(mode: MarginMode) => {
@@ -1119,7 +1223,6 @@ export const App: React.FC = () => {
         <MacroInspectorModal
           initialView={inspectedMacroAsset}
           currentClock={effectiveClock}
-          minuteBars={dataset.minuteBars}
           onClose={() => setInspectedMacroAsset(null)}
         />
       )}

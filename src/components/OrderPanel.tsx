@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { HelpCircle } from 'lucide-react';
-import { Candle } from '../types/trading';
 import { MacroModalViewId, MacroMonitorWidget } from './MacroMonitorWidget';
 import {
   MAKER_FEE_RATE,
@@ -16,7 +15,8 @@ interface OrderPanelProps {
   session: ReplaySession;
   markPrice: number;
   currentClock: number;
-  minuteBars: Candle[];
+  newsPopupEnabled: boolean;
+  onToggleNewsPopup: () => void;
   disabled: boolean;
   onInspectMacro: (viewId: MacroModalViewId) => void;
   onChangeMarginMode: (mode: MarginMode) => string | undefined;
@@ -45,7 +45,8 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   session,
   markPrice,
   currentClock,
-  minuteBars,
+  newsPopupEnabled,
+  onToggleNewsPopup,
   disabled,
   onInspectMacro,
   onChangeMarginMode,
@@ -464,10 +465,11 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
         </div>
       </div>
 
-      {/* Bottom-Right Macro Environment Monitor */}
+      {/* Bottom-Right Macro Environment & Live Breaking Wire */}
       <MacroMonitorWidget
         currentClock={currentClock}
-        minuteBars={minuteBars}
+        newsPopupEnabled={newsPopupEnabled}
+        onToggleNewsPopup={onToggleNewsPopup}
         onInspectView={onInspectMacro}
       />
     </aside>
