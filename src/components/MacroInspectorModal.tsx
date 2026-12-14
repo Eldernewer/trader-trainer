@@ -7,7 +7,7 @@ import {
   UTCTimestamp,
   createChart,
 } from 'lightweight-charts';
-import { Globe, Info, X } from 'lucide-react';
+import { Globe, Info, Radio, X } from 'lucide-react';
 import { calculateEMA } from '../engine/aggregator';
 import {
   MACRO_ASSETS,
@@ -17,11 +17,15 @@ import {
   getFedStatusAtClock,
   getMacroCandlesAtClock,
 } from '../data/macroMarkets';
+import { buildLiveNewsFeed } from '../data/newsWire';
+import { Candle } from '../types/trading';
 import { formatUTC } from '../utils/format';
+import { MacroModalViewId } from './MacroMonitorWidget';
 
 interface MacroInspectorModalProps {
-  initialAsset: MacroAssetId;
+  initialView: MacroModalViewId;
   currentClock: number;
+  minuteBars: Candle[];
   onClose: () => void;
 }
 
@@ -34,16 +38,24 @@ const LOOKBACK_OPTIONS = [
 ];
 
 export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
-  initialAsset,
+  initialView,
   currentClock,
+  minuteBars,
   onClose,
 }) => {
-  const [activeAsset, setActiveAsset] = useState<MacroAssetId>(initialAsset);
+  const [activeView, setActiveView] = useState<MacroModalViewId>(initialView);
   const [lookbackDays, setLookbackDays] = useState<number>(180);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const chartApiRef = useRef<IChartApi | null>(null);
 
+  const activeAsset: MacroAssetId = activeView === 'NEWS' ? 'NASDAQ' : activeView;
+
   const snapshots = useMemo(() => getAllMacroSnapshots(currentClock), [currentClock]);
+  const fullNews = useMemo(
+    () => buildLiveNewsFeed(currentClock, minuteBars, 40),
+    [currentClock, minuteBars]
+  );
+
   const meta = useMemo(
     () => MACRO_ASSETS.find((a) => a.id === activeAsset) ?? MACRO_ASSETS[0],
     [activeAsset]
@@ -83,8 +95,9 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
     };
   }, [activeAsset, currentClock, lookbackDays, fedDetails, meta.decimals]);
 
-  // Render interactive Lightweight Chart for selected macro asset up to currentClock
+  // Render interactive Lightweight Chart when viewing a macro index / Fed rate
   useEffect(() => {
+    if (activeView === 'NEWS') return;
     const el = chartContainerRef.current;
     if (!el) return;
 
@@ -190,7 +203,7 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
       chart.remove();
       chartApiRef.current = null;
     };
-  }, [activeAsset, currentClock, lookbackDays, meta.decimals]);
+  }, [activeView, activeAsset, currentClock, lookbackDays, meta.decimals]);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -199,8 +212,8 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
           <div className="settlement-title">
             <Globe size={20} />
             <div>
-              <h2>彼时宏观与跨市场联动数据</h2>
-              <span>严格同步至当前回放时钟：{formatUTC(currentClock)}（未发生走势已隐藏）</span>
+              <h2>宏观与美股环境</h2>
+              <span>当前终端时钟：{formatUTC(currentClock)}</span>
             </div>
           </div>
           <button className="icon-close-btn" onClick={onClose} title="关闭窗口">
@@ -208,14 +221,14 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
           </button>
         </div>
 
-        {/* 4 Macro Indicator Selector Cards */}
-        <div className="macro-modal-tabs">
+        {/* 4 Macro Indicator Selector Cards + 5th 7x24 Live News Wire Card */}
+        <div className="macro-modal-tabs five-cols">
           {snapshots.map((snap) => (
             <button
               key={snap.id}
               type="button"
-              className={`macro-tab-card ${activeAsset === snap.id ? 'active' : ''}`}
-              onClick={() => setActiveAsset(snap.id)}
+              className={`macro-tab-card ${activeView === snap.id ? 'active' : ''}`}
+              onClick={() => setActiveView(snap.id)}
             >
               <div className="macro-tab-top">
                 <span>{snap.code}</span>
@@ -235,86 +248,126 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
               <div className="macro-tab-name">{snap.name}</div>
             </button>
           ))}
-        </div>
 
-        {/* Chart Controls & Period Stats */}
-        <div className="macro-chart-toolbar">
-          <div className="macro-period-stats">
-            <span>
-              <b>{meta.name}</b> ({activeAsset === 'FED' ? '利率阶梯图' : '日线 K 线 + EMA20'})
-            </span>
-            <span>区间最高: <b>{periodSummary.high}</b></span>
-            <span>区间最低: <b>{periodSummary.low}</b></span>
-            <span>
-              区间变动:{' '}
-              <b className={periodSummary.isUp ? 'text-up' : 'text-down'}>
-                {periodSummary.changeText}
-              </b>
-            </span>
-          </div>
-
-          <div className="macro-range-pills">
-            {LOOKBACK_OPTIONS.map((opt) => (
-              <button
-                key={opt.days}
-                type="button"
-                className={lookbackDays === opt.days ? 'active' : ''}
-                onClick={() => setLookbackDays(opt.days)}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Interactive Lightweight Chart Stage */}
-        <div className="macro-chart-stage">
-          <div ref={chartContainerRef} className="macro-lw-container" />
-        </div>
-
-        {/* FOMC Historical Rate Decisions Table when viewing FED */}
-        {activeAsset === 'FED' && (
-          <div className="fomc-history-box">
-            <div className="curve-header">
-              <span>截至当前回放时刻的 FOMC 历史利率决议记录</span>
+          <button
+            type="button"
+            className={`macro-tab-card ${activeView === 'NEWS' ? 'active' : ''}`}
+            onClick={() => setActiveView('NEWS')}
+          >
+            <div className="macro-tab-top">
+              <span>
+                <Radio size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
+                LIVE WIRE
+              </span>
+              <small className="text-up">实时滚动</small>
             </div>
-            <div className="fomc-table-scroll">
-              <table className="terminal-table">
-                <thead>
-                  <tr>
-                    <th>决议时间 (UTC)</th>
-                    <th>目标利率区间</th>
-                    <th>调整幅度</th>
-                    <th>政策背景</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...fedDetails.history].reverse().slice(0, 8).map((item) => (
-                    <tr key={item.time}>
-                      <td>{formatUTC(item.time)}</td>
-                      <td>
-                        <b>{item.rangeLabel}</b>
-                      </td>
-                      <td
-                        className={
-                          item.changeLabel.startsWith('-') ? 'text-up' : 'text-warn'
-                        }
-                      >
-                        <b>{item.changeLabel}</b>
-                      </td>
-                      <td>{item.note}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <strong>{fullNews.length} 条</strong>
+            <div className="macro-tab-name">7×24 即时快讯电报</div>
+          </button>
+        </div>
+
+        {activeView === 'NEWS' ? (
+          <div className="full-news-wire-panel">
+            {fullNews.length === 0 ? (
+              <div className="table-empty">暂无近期即时快讯</div>
+            ) : (
+              <div className="full-news-timeline">
+                {fullNews.map((nw) => (
+                  <div key={nw.id} className={`timeline-news-item ${nw.urgent ? 'urgent' : ''}`}>
+                    <div className="timeline-news-meta">
+                      <span className="timeline-time">{formatUTC(nw.time)}</span>
+                      <span className={`news-tag tag-${nw.tag}`}>{nw.tag}</span>
+                      {nw.urgent && <span className="urgent-pill">重要</span>}
+                    </div>
+                    <p>{nw.text}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
+        ) : (
+          <>
+            <div className="macro-chart-toolbar">
+              <div className="macro-period-stats">
+                <span>
+                  <b>{meta.name}</b> ({activeAsset === 'FED' ? '利率阶梯图' : '日线 K 线 + EMA20'})
+                </span>
+                <span>
+                  区间最高: <b>{periodSummary.high}</b>
+                </span>
+                <span>
+                  区间最低: <b>{periodSummary.low}</b>
+                </span>
+                <span>
+                  区间变动:{' '}
+                  <b className={periodSummary.isUp ? 'text-up' : 'text-down'}>
+                    {periodSummary.changeText}
+                  </b>
+                </span>
+              </div>
+
+              <div className="macro-range-pills">
+                {LOOKBACK_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.days}
+                    type="button"
+                    className={lookbackDays === opt.days ? 'active' : ''}
+                    onClick={() => setLookbackDays(opt.days)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="macro-chart-stage">
+              <div ref={chartContainerRef} className="macro-lw-container" />
+            </div>
+
+            {activeAsset === 'FED' && (
+              <div className="fomc-history-box">
+                <div className="curve-header">
+                  <span>FOMC 利率决议历史记录</span>
+                </div>
+                <div className="fomc-table-scroll">
+                  <table className="terminal-table">
+                    <thead>
+                      <tr>
+                        <th>决议时间 (UTC)</th>
+                        <th>目标利率区间</th>
+                        <th>调整幅度</th>
+                        <th>政策背景</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...fedDetails.history].reverse().slice(0, 8).map((item) => (
+                        <tr key={item.time}>
+                          <td>{formatUTC(item.time)}</td>
+                          <td>
+                            <b>{item.rangeLabel}</b>
+                          </td>
+                          <td
+                            className={
+                              item.changeLabel.startsWith('-') ? 'text-up' : 'text-warn'
+                            }
+                          >
+                            <b>{item.changeLabel}</b>
+                          </td>
+                          <td>{item.note}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div className="macro-insight-note">
+              <Info size={14} />
+              <span>{meta.description}</span>
+            </div>
+          </>
         )}
-
-        <div className="macro-insight-note">
-          <Info size={14} />
-          <span>{meta.description}</span>
-        </div>
       </div>
     </div>
   );

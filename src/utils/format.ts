@@ -1,5 +1,17 @@
 import { TradeAction } from '../types/trading';
 
+export function floorBtcQty(val: number, decimals = 4): number {
+  if (!Number.isFinite(val) || val <= 0) return 0;
+  const factor = Math.pow(10, decimals);
+  return Math.floor((val + 1e-9) * factor) / factor;
+}
+
+export function formatBtcQty(val: number, maxDecimals = 4): string {
+  const floored = floorBtcQty(val, maxDecimals);
+  if (floored <= 0) return '';
+  return String(Number(floored.toFixed(maxDecimals)));
+}
+
 export function formatUTC(timestampSec: number, includeSeconds = false): string {
   const d = new Date(timestampSec * 1000);
   const yyyy = d.getUTCFullYear();

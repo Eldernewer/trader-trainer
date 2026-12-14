@@ -2,12 +2,28 @@ import { ScenarioPreset } from '../types/trading';
 
 export const SCENARIO_PRESETS: ScenarioPreset[] = [
   {
+    id: '2019_1025_surge',
+    title: '2019 · 1025 绝地逼空反转',
+    tag: '单边爆拉',
+    startDate: '2019-10-23',
+    endDate: '2019-10-29',
+    summary: '长期阴跌缩量后突发巨量长阳反包，测试空头止损反应与右侧突破追进的果断度。',
+  },
+  {
     id: '2020_312_crash',
     title: '2020 · 312 全球流动性危机',
     tag: '极端暴跌',
     startDate: '2020-03-11',
     endDate: '2020-03-16',
     summary: '美股熔断引发全球资产恐慌抛售，测试单边急跌与连环清算行情下的止损执行力。',
+  },
+  {
+    id: '2020_dec_20k_breakout',
+    title: '2020 · 突破 20,000 历史前高',
+    tag: '主升突破',
+    startDate: '2020-12-14',
+    endDate: '2020-12-21',
+    summary: '三年历史大顶蓄势突破后的流畅多头趋势，适合练习顺势回踩均线加仓与拿住利润。',
   },
   {
     id: '2021_519_volatility',
@@ -18,12 +34,28 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
     summary: '日内超 30% 深针急跌后进入高波动双边拉锯，适合训练大周期支撑阻力与仓位控制。',
   },
   {
+    id: '2022_luna_depeg',
+    title: '2022 · LUNA 崩盘连锁反应',
+    tag: '趋势破位',
+    startDate: '2022-05-08',
+    endDate: '2022-05-14',
+    summary: 'UST 脱钩引发全市场抛售储备护盘失败，连续阴跌后出现超跌深针反弹。',
+  },
+  {
     id: '2022_ftx_collapse',
     title: '2022 · FTX 暴雷破产周',
     tag: '黑天鹅破位',
     startDate: '2022-11-06',
     endDate: '2022-11-12',
-    summary: '横盘区间假突破后连续破位下行，叠加美国 CPI 数据公布后的剧烈反抽。',
+    summary: '横盘区间假突破后连续破位下行，叠加美国 CPI 数据降温后的剧烈反抽。',
+  },
+  {
+    id: '2023_svb_reversal',
+    title: '2023 · 硅谷银行危机深V反转',
+    tag: '深V反转',
+    startDate: '2023-03-10',
+    endDate: '2023-03-17',
+    summary: '传统银行风波先砸出黄金坑，随后美联储救市引爆连续逼空上涨行情。',
   },
   {
     id: '2024_etf_launch',
@@ -32,13 +64,5 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
     startDate: '2024-01-08',
     endDate: '2024-01-14',
     summary: '利好预期冲高与落地洗盘交替出现，频繁上下插针，考验盈亏比选择与不追高纪律。',
-  },
-  {
-    id: '2024_aug_carry_unwind',
-    title: '2024 · 805 日元加息急跌修复',
-    tag: '急跌V反',
-    startDate: '2024-08-03',
-    endDate: '2024-08-09',
-    summary: '宏观恐慌导致的非理性加速下跌与随后的多头结构重建。',
   },
 ];

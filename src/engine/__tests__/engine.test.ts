@@ -8,6 +8,8 @@ import {
 } from '../matchingEngine';
 import { Candle, ReplaySession } from '../../types/trading';
 import { getAllMacroSnapshots, getFedStatusAtClock, getMacroCandlesAtClock } from '../../data/macroMarkets';
+import { buildLiveNewsFeed } from '../../data/newsWire';
+import { floorBtcQty, formatBtcQty } from '../../utils/format';
 
 function createMockSession(startTime: number): ReplaySession {
   return {
@@ -251,5 +253,19 @@ describe('Perpetual futures matching engine', () => {
     expect(snaps).toHaveLength(4);
     const dxyBars = getMacroCandlesAtClock('DXY', afterCut, 30);
     expect(dxyBars[dxyBars.length - 1].time).toBeLessThanOrEqual(afterCut);
+  });
+
+  it('floors percentage-based BTC quantities to 4 decimals (never exceeding available size)', () => {
+    expect(floorBtcQty(0.2831 * 0.25)).toBe(0.0707);
+    expect(formatBtcQty(0.070775)).toBe('0.0707');
+    expect(floorBtcQty(0.00009)).toBe(0);
+  });
+
+  it('news wire never leaks headlines after the simulation clock', () => {
+    const clock = Date.UTC(2022, 10, 9, 12, 0, 0) / 1000; // before Binance abandons FTX deal (21:00 UTC)
+    const feed = buildLiveNewsFeed(clock, [], 40);
+    expect(feed.every((n) => n.time <= clock)).toBe(true);
+    expect(feed.some((n) => n.id === 'nw_2022_1108_loi')).toBe(true);
+    expect(feed.some((n) => n.id === 'nw_2022_1109_drop')).toBe(false);
   });
 });

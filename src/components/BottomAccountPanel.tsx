@@ -12,6 +12,8 @@ import {
   ReplaySession,
 } from '../types/trading';
 import {
+  floorBtcQty,
+  formatBtcQty,
   formatPct,
   formatPrice,
   formatShortUTC,
@@ -106,8 +108,16 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
   const handleSelectLimitClosePct = (pct: number) => {
     setLimitClosePct(pct);
     setLimitCloseError(null);
-    const qty = Number(((maxClosableSize * pct) / 100).toFixed(6));
-    setLimitCloseSizeStr(qty > 0 ? String(qty) : '');
+    if (maxClosableSize <= 0) {
+      setLimitCloseSizeStr('');
+      return;
+    }
+    if (pct >= 100) {
+      setLimitCloseSizeStr(String(Number(maxClosableSize.toFixed(6))));
+      return;
+    }
+    const qty = floorBtcQty((maxClosableSize * pct) / 100, 4);
+    setLimitCloseSizeStr(qty > 0 ? formatBtcQty(qty, 4) : '');
   };
 
   const handleApplyPriceOffsetPct = (offsetPct: number) => {
@@ -537,12 +547,12 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
             <p className="mini-modal-sub">
               当前标记价格：{formatPrice(markPrice)} USDT（留空表示取消，触发后按市价平全仓）
             </p>
-            <form onSubmit={handleSaveTpSl}>
+            <form noValidate onSubmit={handleSaveTpSl}>
               <div className="mini-field">
                 <label>止盈触发价 (TP)</label>
                 <input
                   type="number"
-                  step="0.1"
+                  step="any"
                   value={tpInput}
                   onChange={(e) => setTpInput(e.target.value)}
                   placeholder={
@@ -556,7 +566,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                 <label>止损触发价 (SL)</label>
                 <input
                   type="number"
-                  step="0.1"
+                  step="any"
                   value={slInput}
                   onChange={(e) => setSlInput(e.target.value)}
                   placeholder={
@@ -592,7 +602,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
               剩余可挂 <b>{maxClosableSize} BTC</b>
             </p>
 
-            <form onSubmit={handleSubmitLimitClose}>
+            <form noValidate onSubmit={handleSubmitLimitClose}>
               <div className="mini-field">
                 <div className="field-top">
                   <label>限价平仓价格 (USDT)</label>
@@ -629,14 +639,13 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                 </div>
                 <input
                   type="number"
-                  step="0.1"
+                  step="any"
                   value={limitClosePriceStr}
                   onChange={(e) => {
                     setLimitClosePriceStr(e.target.value);
                     setLimitCloseError(null);
                   }}
                   placeholder="输入目标平仓价格"
-                  required
                 />
               </div>
 
@@ -644,9 +653,8 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                 <label>平仓数量 (BTC) — 支持分批挂多笔不同价位平仓单</label>
                 <input
                   type="number"
-                  step="0.0001"
+                  step="any"
                   min="0"
-                  max={maxClosableSize}
                   value={limitCloseSizeStr}
                   onChange={(e) => {
                     setLimitCloseSizeStr(e.target.value);
@@ -654,7 +662,6 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                     setLimitCloseError(null);
                   }}
                   placeholder="输入平仓 BTC 数量"
-                  required
                 />
                 <div className="pct-slider-btns">
                   {[25, 50, 75, 100].map((pct) => (

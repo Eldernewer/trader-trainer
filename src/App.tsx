@@ -28,7 +28,7 @@ import { OrderPanel } from './components/OrderPanel';
 import { SessionLauncher } from './components/SessionLauncher';
 import { SettlementModal } from './components/SettlementModal';
 import { MarketDataset, loadMarketDataset } from './data/binanceService';
-import { MacroAssetId } from './data/macroMarkets';
+import { MacroModalViewId } from './components/MacroMonitorWidget';
 import {
   COLOR_SWATCHES,
   DEFAULT_INDICATOR_CONFIG,
@@ -86,7 +86,7 @@ export const App: React.FC = () => {
   const [drawingTool, setDrawingTool] = useState<DrawingToolMode>('CURSOR');
   const [openPopover, setOpenPopover] = useState<'TF' | 'IND' | 'AUTOPAUSE' | null>(null);
   const [showSettlement, setShowSettlement] = useState<boolean>(false);
-  const [inspectedMacroAsset, setInspectedMacroAsset] = useState<MacroAssetId | null>(null);
+  const [inspectedMacroAsset, setInspectedMacroAsset] = useState<MacroModalViewId | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ time: number; seq: number } | null>(null);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
 
@@ -1049,8 +1049,9 @@ export const App: React.FC = () => {
           session={activeSession}
           markPrice={markPrice}
           currentClock={effectiveClock}
+          minuteBars={dataset.minuteBars}
           disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
-          onInspectMacro={(assetId) => setInspectedMacroAsset(assetId)}
+          onInspectMacro={(viewId) => setInspectedMacroAsset(viewId)}
           onChangeMarginMode={(mode: MarginMode) => {
             const res = setSessionMarginMode(activeSession, mode);
             if (res.error) return res.error;
@@ -1091,8 +1092,9 @@ export const App: React.FC = () => {
 
       {inspectedMacroAsset && (
         <MacroInspectorModal
-          initialAsset={inspectedMacroAsset}
+          initialView={inspectedMacroAsset}
           currentClock={effectiveClock}
+          minuteBars={dataset.minuteBars}
           onClose={() => setInspectedMacroAsset(null)}
         />
       )}

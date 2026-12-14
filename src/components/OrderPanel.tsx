@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { HelpCircle } from 'lucide-react';
-import { MacroAssetId } from '../data/macroMarkets';
-import { MacroMonitorWidget } from './MacroMonitorWidget';
+import { Candle } from '../types/trading';
+import { MacroModalViewId, MacroMonitorWidget } from './MacroMonitorWidget';
 import {
   MAKER_FEE_RATE,
   TAKER_FEE_RATE,
@@ -10,14 +10,15 @@ import {
   getPendingReduceOnlySize,
 } from '../engine/matchingEngine';
 import { MarginMode, OrderSide, OrderType, ReplaySession } from '../types/trading';
-import { formatPrice, formatUSDT } from '../utils/format';
+import { floorBtcQty, formatBtcQty, formatPrice, formatUSDT } from '../utils/format';
 
 interface OrderPanelProps {
   session: ReplaySession;
   markPrice: number;
   currentClock: number;
+  minuteBars: Candle[];
   disabled: boolean;
-  onInspectMacro: (assetId: MacroAssetId) => void;
+  onInspectMacro: (viewId: MacroModalViewId) => void;
   onChangeMarginMode: (mode: MarginMode) => string | undefined;
   onSubmitMarket: (params: {
     side: OrderSide;
@@ -44,6 +45,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   session,
   markPrice,
   currentClock,
+  minuteBars,
   disabled,
   onInspectMacro,
   onChangeMarginMode,
@@ -86,16 +88,20 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
     setErrorMsg(null);
     if (reduceOnly && session.position) {
       const pending = getPendingReduceOnlySize(session);
-      const maxRem = Math.max(0, session.position.size - pending);
-      const s = (maxRem * pct) / 100;
-      setSizeBtcStr(s > 0 ? s.toFixed(4) : '');
+      const maxRem = Math.max(0, Number((session.position.size - pending).toFixed(6)));
+      if (pct >= 100) {
+        setSizeBtcStr(maxRem > 0 ? String(maxRem) : '');
+      } else {
+        const s = floorBtcQty((maxRem * pct) / 100, 4);
+        setSizeBtcStr(s > 0 ? formatBtcQty(s, 4) : '');
+      }
       return;
     }
     if (execPrice <= 0) return;
     const usableForMargin = availableBalance / (1 + leverage * TAKER_FEE_RATE * 1.05);
     const targetMargin = (usableForMargin * pct) / 100;
-    const btc = (targetMargin * leverage) / execPrice;
-    setSizeBtcStr(btc > 0 ? btc.toFixed(4) : '');
+    const btc = floorBtcQty((targetMargin * leverage) / execPrice, 4);
+    setSizeBtcStr(btc > 0 ? formatBtcQty(btc, 4) : '');
   };
 
   const tpVal = withTpSl && parseFloat(tpStr) > 0 ? parseFloat(tpStr) : undefined;
@@ -280,7 +286,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
           </div>
           <input
             type="number"
-            step="0.1"
+            step="any"
             value={limitPriceStr}
             onChange={(e) => setLimitPriceStr(e.target.value)}
             placeholder="输入委托价"
@@ -309,7 +315,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
         </div>
         <input
           type="number"
-          step="0.0001"
+          step="any"
           min="0"
           value={sizeBtcStr}
           onChange={(e) => {
@@ -368,7 +374,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
               <label>止盈触发价 (TP)</label>
               <input
                 type="number"
-                step="0.1"
+                step="any"
                 value={tpStr}
                 onChange={(e) => setTpStr(e.target.value)}
                 placeholder="选填"
@@ -378,7 +384,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
               <label>止损触发价 (SL)</label>
               <input
                 type="number"
-                step="0.1"
+                step="any"
                 value={slStr}
                 onChange={(e) => setSlStr(e.target.value)}
                 placeholder="选填"
@@ -459,7 +465,11 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
       </div>
 
       {/* Bottom-Right Macro Environment Monitor */}
-      <MacroMonitorWidget currentClock={currentClock} onInspectAsset={onInspectMacro} />
+      <MacroMonitorWidget
+        currentClock={currentClock}
+        minuteBars={minuteBars}
+        onInspectView={onInspectMacro}
+      />
     </aside>
   );
 };
