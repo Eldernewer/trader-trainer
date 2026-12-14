@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest';
+import { buildTimeframeSeries, getBucketTime } from '../aggregator';
+import {
+  placeLimitOrder,
+  placeMarketOrder,
+  processMinuteBar,
+  setSessionMarginMode,
+} from '../matchingEngine';
+import { Candle, ReplaySession } from '../../types/trading';
+
+function createMockSession(startTime: number): ReplaySession {
+  return {
+    id: 'test_session',
+    name: 'Test Session',
+    symbol: 'BTCUSDT',
+    startTime,
+    endTime: startTime + 86400,
+    currentClock: startTime,
+    status: 'ACTIVE',
+    initialCapital: 10000,
+    walletBalance: 10000,
+    marginMode: 'ISOLATED',
+    position: null,
+    openOrders: [],
+    trades: [],
+    equityHistory: [{ time: startTime, equity: 10000, balance: 10000, drawdownPct: 0 }],
+    peakEquity: 10000,
+    maxDrawdownPct: 0,
+    drawings: [],
+    pinnedTimeframes: ['15m', '1h', '4h', '1d'],
+    layoutMode: 'SINGLE',
+    leftTimeframe: '15m',
+    rightTimeframe: '4h',
+    indicators: {
+      showVolume: true,
+      showAxisLabels: true,
+      maList: [
+        { id: 'ema7', type: 'EMA', period: 7, color: '#f0b90b', enabled: true },
+        { id: 'ema25', type: 'EMA', period: 25, color: '#ec4899', enabled: true },
+        { id: 'ema99', type: 'EMA', period: 99, color: '#8b5cf6', enabled: true },
+      ],
+    },
+    autoPause: {
+      onOrderFill: true,
+      onTpSl: true,
+      onPriceAlert: true,
+      onMacroEvent: true,
+    },
+    calendarEnabled: true,
+    notifiedMacroIds: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+describe('Zero-lookahead multi-timeframe aggregator', () => {
+  it('aligns weekly buckets to Monday 00:00 UTC', () => {
+    const wed = Date.UTC(2024, 0, 10, 15, 30, 0) / 1000;
+    const mon = Date.UTC(2024, 0, 8, 0, 0, 0) / 1000;
+    expect(getBucketTime(wed, '1w')).toBe(mon);
+  });
+
+  it('strictly prevents future 1m bars from leaking into unclosed 1d and 4h candles', () => {
+    const dayStart = Date.UTC(2024, 0, 10, 0, 0, 0) / 1000;
+    const minuteBars: Candle[] = [
+      { time: dayStart, open: 45000, high: 45100, low: 44950, close: 45050, volume: 10 },
+      { time: dayStart + 60, open: 45050, high: 45200, low: 45000, close: 45180, volume: 15 },
+      { time: dayStart + 120, open: 45180, high: 49999, low: 41000, close: 48000, volume: 900 },
+    ];
+
+    const clockAt2Min = dayStart + 120;
+    const dailySeries = buildTimeframeSeries('1d', [], minuteBars, clockAt2Min);
+    expect(dailySeries).toHaveLength(1);
+    expect(dailySeries[0].high).toBe(45200);
+    expect(dailySeries[0].low).toBe(44950);
+    expect(dailySeries[0].close).toBe(45180);
+    expect(dailySeries[0].volume).toBe(25);
+  });
+});
+
+describe('Perpetual futures matching engine', () => {
+  it('opens a market LONG position with taker fee and triggers SL before TP on a bullish wick-down bar', () => {
+    const t0 = Date.UTC(2024, 0, 10, 10, 0, 0) / 1000;
+    let session = createMockSession(t0);
+
+    const opened = placeMarketOrder(session, {
+      side: 'LONG',
+      markPrice: 40000,
+      size: 0.5,
+      leverage: 10,
+      stopLoss: 39500,
+      takeProfit: 41000,
+    });
+    expect(opened.error).toBeUndefined();
+    session = opened.session;
+    expect(session.position).not.toBeNull();
+    expect(session.position?.margin).toBeCloseTo(2000);
+    expect(session.walletBalance).toBeCloseTo(9990);
+
+    const nextBar: Candle = {
+      time: t0,
+      open: 40000,
+      low: 39400,
+      high: 41200,
+      close: 41100,
+      volume: 100,
+    };
+    const triggers = processMinuteBar(session, nextBar, []);
+    expect(session.position).toBeNull();
+    expect(triggers.some((tr) => tr.type === 'SL_HIT')).toBe(true);
+    expect(triggers.some((tr) => tr.type === 'TP_HIT')).toBe(false);
+  });
+
+  it('fills a limit buy order and triggers auto-pause notification', () => {
+    const t0 = Date.UTC(2024, 0, 10, 10, 0, 0) / 1000;
+    let session = createMockSession(t0);
+
+    const placed = placeLimitOrder(session, {
+      side: 'LONG',
+      price: 39000,
+      markPrice: 40000,
+      size: 0.2,
+      leverage: 5,
+      takeProfit: 41000,
+      stopLoss: 38000,
+    });
+    expect(placed.error).toBeUndefined();
+    session = placed.session;
+    expect(session.openOrders).toHaveLength(1);
+
+    const dipBar: Candle = {
+      time: t0,
+      open: 40000,
+      high: 40100,
+      low: 38900,
+      close: 39500,
+      volume: 50,
+    };
+    const triggers = processMinuteBar(session, dipBar, []);
+    expect(session.openOrders).toHaveLength(0);
+    expect(session.position?.entryPrice).toBe(39000);
+    expect(triggers.some((tr) => tr.type === 'ORDER_FILLED' && tr.shouldPause)).toBe(true);
+  });
+
+  it('differentiates Isolated vs Cross margin liquidation distance and blocks switching while holding position', () => {
+    const t0 = Date.UTC(2024, 0, 10, 10, 0, 0) / 1000;
+    // Isolated 10x LONG 0.4 BTC @ 50,000 (2,000 margin out of 10,000 wallet) -> liq ~ 45,200
+    const isoBase = createMockSession(t0);
+    const isoOpened = placeMarketOrder(isoBase, {
+      side: 'LONG',
+      markPrice: 50000,
+      size: 0.4,
+      leverage: 10,
+    }).session;
+    expect(isoOpened.position?.liquidationPrice).toBeCloseTo(45200, 0);
+
+    // Block mode switch while position exists
+    const switchBlocked = setSessionMarginMode(isoOpened, 'CROSS');
+    expect(switchBlocked.error).toBeDefined();
+
+    // Cross 10x LONG 0.4 BTC @ 50,000 (all ~9,990 USDT backs the 20,000 notional) -> liq ~ 25,125
+    const crossBase = setSessionMarginMode(createMockSession(t0), 'CROSS').session;
+    const crossOpened = placeMarketOrder(crossBase, {
+      side: 'LONG',
+      markPrice: 50000,
+      size: 0.4,
+      leverage: 10,
+    }).session;
+    expect(crossOpened.position?.marginMode).toBe('CROSS');
+    expect(crossOpened.position!.liquidationPrice).toBeLessThan(26000);
+    expect(crossOpened.position!.liquidationPrice).toBeGreaterThan(24500);
+  });
+
+  it('supports staggered Reduce-Only limit close orders, prevents over-closing, and auto-cancels on full close', () => {
+    const t0 = Date.UTC(2024, 0, 10, 10, 0, 0) / 1000;
+    let session = placeMarketOrder(createMockSession(t0), {
+      side: 'LONG',
+      markPrice: 40000,
+      size: 1.0,
+      leverage: 10,
+    }).session;
+
+    // Place 1st limit close for 0.6 BTC @ 41,000
+    const c1 = placeLimitOrder(session, {
+      side: 'SHORT',
+      price: 41000,
+      markPrice: 40000,
+      size: 0.6,
+      leverage: 10,
+      reduceOnly: true,
+    });
+    expect(c1.error).toBeUndefined();
+    session = c1.session;
+
+    // Attempt to over-close with another 0.5 BTC (total 1.1 > 1.0) -> must reject
+    const overClose = placeLimitOrder(session, {
+      side: 'SHORT',
+      price: 42000,
+      markPrice: 40000,
+      size: 0.5,
+      leverage: 10,
+      reduceOnly: true,
+    });
+    expect(overClose.error).toBeDefined();
+
+    // Place valid remaining 0.4 BTC @ 42,000
+    const c2 = placeLimitOrder(session, {
+      side: 'SHORT',
+      price: 42000,
+      markPrice: 40000,
+      size: 0.4,
+      leverage: 10,
+      reduceOnly: true,
+    });
+    expect(c2.error).toBeUndefined();
+    session = c2.session;
+    expect(session.openOrders).toHaveLength(2);
+
+    // Hit 41,200 -> 1st limit close (0.6 BTC @ 41,000) fills at Maker 0.02%, leaving 0.4 BTC position
+    processMinuteBar(
+      session,
+      { time: t0, open: 40000, low: 39950, high: 41200, close: 41100, volume: 80 },
+      []
+    );
+    expect(session.position?.size).toBeCloseTo(0.4);
+    expect(session.openOrders).toHaveLength(1);
+
+    // User manually market-closes remaining 0.4 BTC -> remaining reduce-only limit order auto-cancels!
+    const closedAll = placeMarketOrder(session, {
+      side: 'SHORT',
+      markPrice: 41100,
+      size: 0.4,
+      leverage: 10,
+      reduceOnly: true,
+    }).session;
+    expect(closedAll.position).toBeNull();
+    expect(closedAll.openOrders).toHaveLength(0);
+  });
+});

@@ -1,0 +1,814 @@
+import {
+  AutoPauseConfig,
+  Candle,
+  DrawingItem,
+  LimitOrder,
+  MacroEvent,
+  MarginMode,
+  OrderSide,
+  Position,
+  ReplaySession,
+  ReplayTriggerEvent,
+  TradeAction,
+  TradeRecord,
+} from '../types/trading';
+
+export const MAKER_FEE_RATE = 0.0002; // 0.02%
+export const TAKER_FEE_RATE = 0.0005; // 0.05%
+export const MAINT_MARGIN_RATE = 0.004; // 0.4%
+
+function uid(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function computeLiquidationPrice(
+  side: OrderSide,
+  entryPrice: number,
+  leverage: number,
+  marginMode: MarginMode = 'ISOLATED',
+  size = 0,
+  crossBackingBalance = 0
+): number {
+  if (entryPrice <= 0) return 0;
+
+  if (marginMode === 'CROSS' && size > 0 && crossBackingBalance > 0) {
+    if (side === 'LONG') {
+      const lp = (entryPrice * size - crossBackingBalance) / (size * (1 - MAINT_MARGIN_RATE));
+      return lp > 0 ? lp : 0;
+    } else {
+      const lp = (crossBackingBalance + entryPrice * size) / (size * (1 + MAINT_MARGIN_RATE));
+      return lp > 0 ? lp : 0;
+    }
+  }
+
+  // Default / ISOLATED margin liquidation formula
+  if (side === 'LONG') {
+    if (leverage <= 1) return 0;
+    const lp = entryPrice * (1 - 1 / leverage + MAINT_MARGIN_RATE);
+    return lp > 0 ? lp : 0;
+  } else {
+    return entryPrice * (1 + 1 / leverage - MAINT_MARGIN_RATE);
+  }
+}
+
+export function computeUnrealizedPnl(position: Position | null, markPrice: number): number {
+  if (!position || markPrice <= 0) return 0;
+  const dir = position.side === 'LONG' ? 1 : -1;
+  return (markPrice - position.entryPrice) * position.size * dir;
+}
+
+export function computeAccountEquity(session: ReplaySession, markPrice: number): number {
+  return Math.max(0, session.walletBalance + computeUnrealizedPnl(session.position, markPrice));
+}
+
+export function computeAvailableBalance(session: ReplaySession): number {
+  const posMargin = session.position?.margin ?? 0;
+  const orderMargin = session.openOrders.reduce((acc, o) => acc + o.reservedMargin, 0);
+  return Math.max(0, session.walletBalance - posMargin - orderMargin);
+}
+
+export function getPendingReduceOnlySize(session: ReplaySession): number {
+  if (!session.position) return 0;
+  const oppSide: OrderSide = session.position.side === 'LONG' ? 'SHORT' : 'LONG';
+  return Number(
+    session.openOrders
+      .filter((o) => o.reduceOnly && o.side === oppSide)
+      .reduce((acc, o) => acc + o.size, 0)
+      .toFixed(6)
+  );
+}
+
+/**
+ * Keeps Reduce-Only close orders synchronized with active position size
+ * and dynamically updates Cross Margin liquidation price whenever account balance or orders change.
+ */
+export function syncPositionAndOrders(session: ReplaySession): void {
+  const pos = session.position;
+
+  if (!pos) {
+    // Auto-cancel any orphaned reduce-only close orders once position is flat
+    session.openOrders = session.openOrders.filter((o) => !o.reduceOnly);
+    return;
+  }
+
+  const oppSide: OrderSide = pos.side === 'LONG' ? 'SHORT' : 'LONG';
+  let remainingClosable = pos.size;
+  const cleanedOrders: LimitOrder[] = [];
+
+  for (const ord of session.openOrders) {
+    if (!ord.reduceOnly) {
+      cleanedOrders.push(ord);
+      continue;
+    }
+    if (ord.side !== oppSide) {
+      // Position reversed direction; drop stale reduce-only order
+      continue;
+    }
+    if (remainingClosable <= 1e-6) {
+      continue;
+    }
+    const clampedSize = Number(Math.min(ord.size, remainingClosable).toFixed(6));
+    if (clampedSize > 0) {
+      cleanedOrders.push({ ...ord, size: clampedSize });
+      remainingClosable = Number((remainingClosable - clampedSize).toFixed(6));
+    }
+  }
+  session.openOrders = cleanedOrders;
+
+  const mode: MarginMode = pos.marginMode ?? session.marginMode ?? 'ISOLATED';
+  if (mode === 'CROSS') {
+    const lockedOrderMargin = session.openOrders.reduce((acc, o) => acc + o.reservedMargin, 0);
+    const crossBacking = Math.max(pos.margin, session.walletBalance - lockedOrderMargin);
+    pos.liquidationPrice = computeLiquidationPrice(
+      pos.side,
+      pos.entryPrice,
+      pos.leverage,
+      'CROSS',
+      pos.size,
+      crossBacking
+    );
+  } else {
+    pos.liquidationPrice = computeLiquidationPrice(pos.side, pos.entryPrice, pos.leverage, 'ISOLATED');
+  }
+}
+
+export function setSessionMarginMode(
+  prevSession: ReplaySession,
+  mode: MarginMode
+): { session: ReplaySession; error?: string } {
+  if ((prevSession.marginMode ?? 'ISOLATED') === mode) {
+    return { session: prevSession };
+  }
+  if (prevSession.position || prevSession.openOrders.length > 0) {
+    return {
+      session: prevSession,
+      error: '存在持仓或未成交委托时不可切换全仓/逐仓模式，请先平仓或撤单',
+    };
+  }
+  const next = structuredClone(prevSession);
+  next.marginMode = mode;
+  next.updatedAt = Date.now();
+  return { session: next };
+}
+
+export function validateTpSl(
+  side: OrderSide,
+  refPrice: number,
+  takeProfit?: number,
+  stopLoss?: number
+): string | null {
+  if (takeProfit !== undefined && takeProfit > 0) {
+    if (side === 'LONG' && takeProfit <= refPrice) {
+      return '多单止盈价必须高于开仓/当前价格';
+    }
+    if (side === 'SHORT' && takeProfit >= refPrice) {
+      return '空单止盈价必须低于开仓/当前价格';
+    }
+  }
+  if (stopLoss !== undefined && stopLoss > 0) {
+    if (side === 'LONG' && stopLoss >= refPrice) {
+      return '多单止损价必须低于开仓/当前价格';
+    }
+    if (side === 'SHORT' && stopLoss <= refPrice) {
+      return '空单止损价必须高于开仓/当前价格';
+    }
+  }
+  return null;
+}
+
+/**
+ * Applies a trade fill (from market order, limit order, TP, SL, or liquidation) to a cloned session state.
+ */
+export function applyFill(
+  session: ReplaySession,
+  params: {
+    side: OrderSide;
+    price: number;
+    size: number;
+    leverage: number;
+    feeRate: number;
+    time: number;
+    takeProfit?: number;
+    stopLoss?: number;
+    forcedAction?: 'TP' | 'SL' | 'LIQUIDATION';
+    reduceOnly?: boolean;
+  }
+): { error?: string; trade?: TradeRecord } {
+  const { side, price, leverage, feeRate, time, takeProfit, stopLoss, forcedAction, reduceOnly } = params;
+  const remainingSize = Number(params.size.toFixed(6));
+  if (remainingSize <= 0 || price <= 0) {
+    return { error: '下单数量或价格无效' };
+  }
+
+  const activeMarginMode: MarginMode = session.marginMode ?? 'ISOLATED';
+  const pos = session.position;
+
+  // Case 1: No current position
+  if (!pos) {
+    if (reduceOnly) {
+      return { error: '当前无持仓可平' };
+    }
+    const marginRequired = (remainingSize * price) / leverage;
+    const fee = remainingSize * price * feeRate;
+    const avail = computeAvailableBalance(session);
+    if (marginRequired + fee > avail + 1e-6) {
+      return { error: '可用保证金不足（需预留开仓手续费）' };
+    }
+
+    session.walletBalance -= fee;
+    session.position = {
+      side,
+      size: remainingSize,
+      entryPrice: price,
+      leverage,
+      marginMode: activeMarginMode,
+      margin: marginRequired,
+      liquidationPrice: 0,
+      takeProfit: takeProfit && takeProfit > 0 ? takeProfit : undefined,
+      stopLoss: stopLoss && stopLoss > 0 ? stopLoss : undefined,
+      openedAt: time,
+    };
+
+    syncPositionAndOrders(session);
+
+    const trade: TradeRecord = {
+      id: uid('trd'),
+      time,
+      action: 'OPEN',
+      side,
+      price,
+      size: remainingSize,
+      fee,
+      grossPnl: 0,
+      realizedPnl: -fee,
+      balanceAfter: session.walletBalance,
+    };
+    session.trades.push(trade);
+    return { trade };
+  }
+
+  // Case 2: Same direction -> Add to position
+  if (pos.side === side) {
+    if (reduceOnly) {
+      return { error: '只减仓委托方向与当前持仓相同，已忽略' };
+    }
+    const addedMargin = (remainingSize * price) / leverage;
+    const fee = remainingSize * price * feeRate;
+    const avail = computeAvailableBalance(session);
+    if (addedMargin + fee > avail + 1e-6) {
+      return { error: '可用保证金不足，无法加仓' };
+    }
+
+    const totalSize = Number((pos.size + remainingSize).toFixed(6));
+    const newEntry = (pos.size * pos.entryPrice + remainingSize * price) / totalSize;
+    const totalMargin = pos.margin + addedMargin;
+    const effectiveLeverage = Math.max(1, Math.round((totalSize * newEntry) / totalMargin));
+
+    session.walletBalance -= fee;
+    session.position = {
+      ...pos,
+      size: totalSize,
+      entryPrice: newEntry,
+      margin: totalMargin,
+      leverage: effectiveLeverage,
+      takeProfit: takeProfit && takeProfit > 0 ? takeProfit : pos.takeProfit,
+      stopLoss: stopLoss && stopLoss > 0 ? stopLoss : pos.stopLoss,
+    };
+
+    syncPositionAndOrders(session);
+
+    const trade: TradeRecord = {
+      id: uid('trd'),
+      time,
+      action: 'ADD',
+      side,
+      price,
+      size: remainingSize,
+      fee,
+      grossPnl: 0,
+      realizedPnl: -fee,
+      balanceAfter: session.walletBalance,
+    };
+    session.trades.push(trade);
+    return { trade };
+  }
+
+  // Case 3: Opposite direction -> Close, Partial Close, or Reverse
+  const closeSize = Math.min(pos.size, remainingSize);
+  const excessSize = reduceOnly ? 0 : Number((remainingSize - closeSize).toFixed(6));
+  const dir = pos.side === 'LONG' ? 1 : -1;
+
+  let grossPnl = (price - pos.entryPrice) * closeSize * dir;
+  let closeFee = closeSize * price * feeRate;
+
+  // On liquidation: Isolated loses allocated pos.margin; Cross loses entire unreserved backing balance
+  if (forcedAction === 'LIQUIDATION') {
+    const posMode: MarginMode = pos.marginMode ?? activeMarginMode;
+    if (posMode === 'CROSS') {
+      const lockedOrderMargin = session.openOrders.reduce((acc, o) => acc + o.reservedMargin, 0);
+      const crossLoss = Math.max(pos.margin, session.walletBalance - lockedOrderMargin);
+      grossPnl = -crossLoss + closeFee;
+    } else {
+      grossPnl = -pos.margin + closeFee;
+    }
+  }
+
+  const netClosePnl = grossPnl - closeFee;
+  session.walletBalance = Math.max(0, session.walletBalance + netClosePnl);
+
+  const remainingPosSize = Number((pos.size - closeSize).toFixed(6));
+  let action: TradeAction = forcedAction ?? (remainingPosSize > 0 ? 'PARTIAL_CLOSE' : 'CLOSE');
+
+  if (remainingPosSize > 0) {
+    const ratio = remainingPosSize / pos.size;
+    session.position = {
+      ...pos,
+      size: remainingPosSize,
+      margin: pos.margin * ratio,
+    };
+  } else {
+    session.position = null;
+  }
+
+  // If reversing into opposite direction with leftover size
+  if (excessSize > 0 && !forcedAction) {
+    const revMargin = (excessSize * price) / leverage;
+    const revFee = excessSize * price * feeRate;
+    const avail = computeAvailableBalance(session);
+    if (revMargin + revFee <= avail + 1e-6) {
+      session.walletBalance -= revFee;
+      closeFee += revFee;
+      action = 'REVERSE';
+      session.position = {
+        side,
+        size: excessSize,
+        entryPrice: price,
+        leverage,
+        marginMode: activeMarginMode,
+        margin: revMargin,
+        liquidationPrice: 0,
+        takeProfit: takeProfit && takeProfit > 0 ? takeProfit : undefined,
+        stopLoss: stopLoss && stopLoss > 0 ? stopLoss : undefined,
+        openedAt: time,
+      };
+    }
+  }
+
+  syncPositionAndOrders(session);
+
+  const executedTotalSize = excessSize > 0 && action === 'REVERSE' ? closeSize + excessSize : closeSize;
+  const trade: TradeRecord = {
+    id: uid('trd'),
+    time,
+    action,
+    side,
+    price,
+    size: executedTotalSize,
+    fee: closeFee,
+    grossPnl,
+    realizedPnl: grossPnl - closeFee,
+    balanceAfter: session.walletBalance,
+  };
+  session.trades.push(trade);
+  return { trade };
+}
+
+export function placeMarketOrder(
+  prevSession: ReplaySession,
+  params: {
+    side: OrderSide;
+    markPrice: number;
+    size: number;
+    leverage: number;
+    takeProfit?: number;
+    stopLoss?: number;
+    reduceOnly?: boolean;
+  }
+): { session: ReplaySession; error?: string } {
+  if (params.reduceOnly) {
+    if (!prevSession.position) {
+      return { session: prevSession, error: '当前没有持仓可平' };
+    }
+    if (prevSession.position.side === params.side) {
+      return {
+        session: prevSession,
+        error: '只减仓方向须与当前持仓相反（多仓请卖空平仓，空仓请买多平仓）',
+      };
+    }
+  } else {
+    const err = validateTpSl(params.side, params.markPrice, params.takeProfit, params.stopLoss);
+    if (err) return { session: prevSession, error: err };
+  }
+
+  const next = structuredClone(prevSession);
+  const res = applyFill(next, {
+    side: params.side,
+    price: params.markPrice,
+    size: params.size,
+    leverage: params.leverage,
+    feeRate: TAKER_FEE_RATE,
+    time: next.currentClock,
+    takeProfit: params.takeProfit,
+    stopLoss: params.stopLoss,
+    reduceOnly: params.reduceOnly,
+  });
+
+  if (res.error) {
+    return { session: prevSession, error: res.error };
+  }
+
+  recordEquitySnapshot(next, params.markPrice);
+  next.updatedAt = Date.now();
+  return { session: next };
+}
+
+export function placeLimitOrder(
+  prevSession: ReplaySession,
+  params: {
+    side: OrderSide;
+    price: number;
+    markPrice: number;
+    size: number;
+    leverage: number;
+    takeProfit?: number;
+    stopLoss?: number;
+    reduceOnly?: boolean;
+  }
+): { session: ReplaySession; error?: string } {
+  const { side, price, markPrice, size, leverage, takeProfit, stopLoss, reduceOnly } = params;
+  if (price <= 0 || size <= 0) {
+    return { session: prevSession, error: '请输入有效的委托价格和数量' };
+  }
+
+  if (reduceOnly) {
+    if (!prevSession.position) {
+      return { session: prevSession, error: '当前无持仓，无法提交限价平仓单' };
+    }
+    if (prevSession.position.side === side) {
+      return {
+        session: prevSession,
+        error: '限价平仓方向须与当前持仓相反（多仓请卖空，空仓请买多）',
+      };
+    }
+    const pendingClose = getPendingReduceOnlySize(prevSession);
+    const maxClosable = Number((prevSession.position.size - pendingClose).toFixed(6));
+    if (size > maxClosable + 1e-6) {
+      return {
+        session: prevSession,
+        error: `超出可平仓数量：当前持仓 ${prevSession.position.size} BTC，已挂平仓单 ${pendingClose} BTC，最多还可挂 ${Math.max(0, maxClosable)} BTC`,
+      };
+    }
+  } else {
+    const err = validateTpSl(side, price, takeProfit, stopLoss);
+    if (err) return { session: prevSession, error: err };
+  }
+
+  // Immediate marketable limit order fills as Taker at markPrice
+  const isImmediatelyMarketable =
+    (side === 'LONG' && price >= markPrice) || (side === 'SHORT' && price <= markPrice);
+
+  if (isImmediatelyMarketable) {
+    return placeMarketOrder(prevSession, {
+      side,
+      markPrice,
+      size,
+      leverage,
+      takeProfit,
+      stopLoss,
+      reduceOnly,
+    });
+  }
+
+  const next = structuredClone(prevSession);
+  const reservedMargin = reduceOnly ? 0 : (size * price) / leverage;
+  const avail = computeAvailableBalance(next);
+  if (reservedMargin > avail + 1e-6) {
+    return { session: prevSession, error: '可用保证金不足，无法挂限价单' };
+  }
+
+  const order: LimitOrder = {
+    id: uid('ord'),
+    side,
+    price,
+    size: Number(size.toFixed(6)),
+    leverage,
+    reservedMargin,
+    reduceOnly,
+    takeProfit: takeProfit && takeProfit > 0 ? takeProfit : undefined,
+    stopLoss: stopLoss && stopLoss > 0 ? stopLoss : undefined,
+    createdAt: next.currentClock,
+  };
+  next.openOrders.push(order);
+  syncPositionAndOrders(next);
+  next.updatedAt = Date.now();
+  return { session: next };
+}
+
+export function cancelLimitOrder(prevSession: ReplaySession, orderId: string): ReplaySession {
+  const next = structuredClone(prevSession);
+  next.openOrders = next.openOrders.filter((o) => o.id !== orderId);
+  syncPositionAndOrders(next);
+  next.updatedAt = Date.now();
+  return next;
+}
+
+export function updatePositionTpSl(
+  prevSession: ReplaySession,
+  markPrice: number,
+  takeProfit?: number,
+  stopLoss?: number
+): { session: ReplaySession; error?: string } {
+  if (!prevSession.position) {
+    return { session: prevSession, error: '当前没有持仓' };
+  }
+  const err = validateTpSl(prevSession.position.side, markPrice, takeProfit, stopLoss);
+  if (err) {
+    return { session: prevSession, error: err };
+  }
+  const next = structuredClone(prevSession);
+  if (next.position) {
+    next.position.takeProfit = takeProfit && takeProfit > 0 ? takeProfit : undefined;
+    next.position.stopLoss = stopLoss && stopLoss > 0 ? stopLoss : undefined;
+  }
+  next.updatedAt = Date.now();
+  return { session: next };
+}
+
+export function recordEquitySnapshot(session: ReplaySession, markPrice: number): void {
+  const equity = computeAccountEquity(session, markPrice);
+  if (equity > session.peakEquity) {
+    session.peakEquity = equity;
+  }
+  const dd = session.peakEquity > 0 ? ((session.peakEquity - equity) / session.peakEquity) * 100 : 0;
+  if (dd > session.maxDrawdownPct) {
+    session.maxDrawdownPct = dd;
+  }
+
+  const hist = session.equityHistory;
+  const last = hist[hist.length - 1];
+  if (
+    !last ||
+    session.currentClock - last.time >= 900 ||
+    Math.abs(equity - last.equity) / Math.max(1, last.equity) > 0.005
+  ) {
+    hist.push({
+      time: session.currentClock,
+      equity,
+      balance: session.walletBalance,
+      drawdownPct: dd,
+    });
+  }
+}
+
+interface SegmentCandidate {
+  kind: 'LIQ' | 'SL' | 'TP' | 'LIMIT' | 'ALERT';
+  price: number;
+  orderId?: string;
+  drawingId?: string;
+}
+
+function isPriceInSegment(price: number, pStart: number, pEnd: number): boolean {
+  const lo = Math.min(pStart, pEnd);
+  const hi = Math.max(pStart, pEnd);
+  return price >= lo - 1e-8 && price <= hi + 1e-8;
+}
+
+/**
+ * Processes a single 1m candle (`bar.time` covers `[bar.time, bar.time + 60)`),
+ * stepping `session.currentClock` to `bar.time + 60` and resolving intra-bar limit fills,
+ * stop-loss, take-profit, liquidations, price alerts, and upcoming macro calendar triggers.
+ */
+export function processMinuteBar(
+  session: ReplaySession,
+  bar: Candle,
+  macroEvents: MacroEvent[]
+): ReplayTriggerEvent[] {
+  const triggers: ReplayTriggerEvent[] = [];
+  const nextClock = bar.time + 60;
+  const autoPause: AutoPauseConfig = session.autoPause;
+
+  const waypoints =
+    bar.close >= bar.open
+      ? [bar.open, bar.low, bar.high, bar.close]
+      : [bar.open, bar.high, bar.low, bar.close];
+
+  for (let seg = 0; seg < 3; seg++) {
+    let curP = waypoints[seg];
+    const endP = waypoints[seg + 1];
+    let safetyCounter = 0;
+
+    while (safetyCounter++ < 25) {
+      const candidates: SegmentCandidate[] = [];
+      const pos = session.position;
+
+      if (pos) {
+        // Liquidation check
+        if (pos.liquidationPrice > 0) {
+          if (pos.side === 'LONG' && Math.min(curP, endP) <= pos.liquidationPrice) {
+            const fillP = curP <= pos.liquidationPrice ? curP : pos.liquidationPrice;
+            candidates.push({ kind: 'LIQ', price: fillP });
+          } else if (pos.side === 'SHORT' && Math.max(curP, endP) >= pos.liquidationPrice) {
+            const fillP = curP >= pos.liquidationPrice ? curP : pos.liquidationPrice;
+            candidates.push({ kind: 'LIQ', price: fillP });
+          }
+        }
+        // Stop-Loss check
+        if (pos.stopLoss && pos.stopLoss > 0) {
+          if (pos.side === 'LONG' && Math.min(curP, endP) <= pos.stopLoss) {
+            const fillP = curP <= pos.stopLoss ? curP : pos.stopLoss;
+            candidates.push({ kind: 'SL', price: fillP });
+          } else if (pos.side === 'SHORT' && Math.max(curP, endP) >= pos.stopLoss) {
+            const fillP = curP >= pos.stopLoss ? curP : pos.stopLoss;
+            candidates.push({ kind: 'SL', price: fillP });
+          }
+        }
+        // Take-Profit check
+        if (pos.takeProfit && pos.takeProfit > 0) {
+          if (pos.side === 'LONG' && Math.max(curP, endP) >= pos.takeProfit) {
+            const fillP = curP >= pos.takeProfit ? curP : pos.takeProfit;
+            candidates.push({ kind: 'TP', price: fillP });
+          } else if (pos.side === 'SHORT' && Math.min(curP, endP) <= pos.takeProfit) {
+            const fillP = curP <= pos.takeProfit ? curP : pos.takeProfit;
+            candidates.push({ kind: 'TP', price: fillP });
+          }
+        }
+      }
+
+      // Open Limit Orders check
+      for (const ord of session.openOrders) {
+        if (ord.side === 'LONG' && Math.min(curP, endP) <= ord.price) {
+          const fillP = Math.min(curP, ord.price);
+          if (isPriceInSegment(fillP, curP, endP)) {
+            candidates.push({ kind: 'LIMIT', price: ord.price, orderId: ord.id });
+          }
+        } else if (ord.side === 'SHORT' && Math.max(curP, endP) >= ord.price) {
+          const fillP = Math.max(curP, ord.price);
+          if (isPriceInSegment(fillP, curP, endP)) {
+            candidates.push({ kind: 'LIMIT', price: ord.price, orderId: ord.id });
+          }
+        }
+      }
+
+      // Price Alerts check
+      for (const d of session.drawings) {
+        if (d.type === 'hline' && d.isAlert && !d.alertTriggered && d.points[0]) {
+          const alertP = d.points[0].price;
+          if (isPriceInSegment(alertP, curP, endP)) {
+            candidates.push({ kind: 'ALERT', price: alertP, drawingId: d.id });
+          }
+        }
+      }
+
+      if (candidates.length === 0) break;
+
+      // Pick the candidate closest to curP along the path
+      candidates.sort((a, b) => Math.abs(a.price - curP) - Math.abs(b.price - curP));
+      const hit = candidates[0];
+
+      if (hit.kind === 'LIQ' && session.position) {
+        const oppSide: OrderSide = session.position.side === 'LONG' ? 'SHORT' : 'LONG';
+        const size = session.position.size;
+        const modeLabel = session.position.marginMode === 'CROSS' ? '全仓' : '逐仓';
+        applyFill(session, {
+          side: oppSide,
+          price: hit.price,
+          size,
+          leverage: session.position.leverage,
+          feeRate: TAKER_FEE_RATE,
+          time: nextClock,
+          forcedAction: 'LIQUIDATION',
+          reduceOnly: true,
+        });
+        triggers.push({
+          type: 'LIQUIDATED',
+          time: nextClock,
+          message: `${modeLabel}持仓已触发强平 @ ${hit.price.toFixed(1)} USDT`,
+          shouldPause: true,
+        });
+      } else if (hit.kind === 'SL' && session.position) {
+        const oppSide: OrderSide = session.position.side === 'LONG' ? 'SHORT' : 'LONG';
+        const size = session.position.size;
+        applyFill(session, {
+          side: oppSide,
+          price: hit.price,
+          size,
+          leverage: session.position.leverage,
+          feeRate: TAKER_FEE_RATE,
+          time: nextClock,
+          forcedAction: 'SL',
+          reduceOnly: true,
+        });
+        triggers.push({
+          type: 'SL_HIT',
+          time: nextClock,
+          message: `止损已触发 @ ${hit.price.toFixed(1)} USDT`,
+          shouldPause: autoPause.onTpSl,
+        });
+      } else if (hit.kind === 'TP' && session.position) {
+        const oppSide: OrderSide = session.position.side === 'LONG' ? 'SHORT' : 'LONG';
+        const size = session.position.size;
+        applyFill(session, {
+          side: oppSide,
+          price: hit.price,
+          size,
+          leverage: session.position.leverage,
+          feeRate: TAKER_FEE_RATE,
+          time: nextClock,
+          forcedAction: 'TP',
+          reduceOnly: true,
+        });
+        triggers.push({
+          type: 'TP_HIT',
+          time: nextClock,
+          message: `止盈已触发 @ ${hit.price.toFixed(1)} USDT`,
+          shouldPause: autoPause.onTpSl,
+        });
+      } else if (hit.kind === 'LIMIT' && hit.orderId) {
+        const idx = session.openOrders.findIndex((o) => o.id === hit.orderId);
+        if (idx >= 0) {
+          const [ord] = session.openOrders.splice(idx, 1);
+          const res = applyFill(session, {
+            side: ord.side,
+            price: ord.price,
+            size: ord.size,
+            leverage: ord.leverage,
+            feeRate: MAKER_FEE_RATE,
+            time: nextClock,
+            takeProfit: ord.takeProfit,
+            stopLoss: ord.stopLoss,
+            reduceOnly: ord.reduceOnly,
+          });
+          if (!res.error) {
+            const label = ord.reduceOnly
+              ? `限价平${ord.side === 'SHORT' ? '多' : '空'}成交`
+              : `限价${ord.side === 'LONG' ? '买入/做多' : '卖出/做空'}成交`;
+            triggers.push({
+              type: 'ORDER_FILLED',
+              time: nextClock,
+              message: `${label}: ${ord.size} BTC @ ${ord.price.toFixed(1)}`,
+              shouldPause: autoPause.onOrderFill,
+            });
+          }
+        }
+      } else if (hit.kind === 'ALERT' && hit.drawingId) {
+        const d: DrawingItem | undefined = session.drawings.find((item) => item.id === hit.drawingId);
+        if (d) {
+          d.alertTriggered = true;
+          triggers.push({
+            type: 'ALERT_CROSSED',
+            time: nextClock,
+            message: `价格触碰预警线 @ ${hit.price.toFixed(1)} USDT`,
+            shouldPause: autoPause.onPriceAlert,
+          });
+        }
+      }
+
+      curP = hit.price;
+    }
+  }
+
+  session.currentClock = nextClock;
+
+  // Macro Economic Calendar checks (only if user opted in)
+  if (session.calendarEnabled && macroEvents.length > 0) {
+    for (const ev of macroEvents) {
+      const warnKey = `warn_${ev.id}`;
+      const relKey = `rel_${ev.id}`;
+      if (
+        ev.impact === 3 &&
+        nextClock >= ev.time - 900 &&
+        nextClock < ev.time &&
+        !session.notifiedMacroIds.includes(warnKey)
+      ) {
+        session.notifiedMacroIds.push(warnKey);
+        triggers.push({
+          type: 'MACRO_UPCOMING',
+          time: nextClock,
+          message: `宏观预警：15分钟内即将公布【${ev.title}】(预期 ${ev.forecast})`,
+          shouldPause: autoPause.onMacroEvent,
+        });
+      }
+      if (
+        nextClock >= ev.time &&
+        nextClock <= ev.time + 300 &&
+        !session.notifiedMacroIds.includes(relKey)
+      ) {
+        session.notifiedMacroIds.push(relKey);
+        triggers.push({
+          type: 'MACRO_RELEASED',
+          time: nextClock,
+          message: `数据公布：【${ev.title}】公布值 ${ev.actual} (预期 ${ev.forecast} / 前值 ${ev.previous})`,
+          shouldPause: false,
+        });
+      }
+    }
+  }
+
+  recordEquitySnapshot(session, bar.close);
+
+  if (session.currentClock >= session.endTime) {
+    session.status = 'COMPLETED';
+  }
+
+  return triggers;
+}

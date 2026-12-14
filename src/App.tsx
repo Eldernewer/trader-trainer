@@ -1,0 +1,1080 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  ArrowLeft,
+  Bell,
+  Calendar,
+  CheckSquare,
+  Columns,
+  FastForward,
+  Flag,
+  Minus,
+  MousePointer,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Settings2,
+  SkipForward,
+  Square,
+  Trash2,
+  TrendingUp,
+  X,
+} from 'lucide-react';
+import { BottomAccountPanel } from './components/BottomAccountPanel';
+import { ChartPane, DrawingToolMode } from './components/ChartPane';
+import { OrderPanel } from './components/OrderPanel';
+import { SessionLauncher } from './components/SessionLauncher';
+import { SettlementModal } from './components/SettlementModal';
+import { MarketDataset, loadMarketDataset } from './data/binanceService';
+import {
+  COLOR_SWATCHES,
+  DEFAULT_INDICATOR_CONFIG,
+  isLegacyV1MaList,
+  loadIndicatorPrefs,
+  saveIndicatorPrefs,
+} from './data/indicatorPrefs';
+import { getMacroEventsForRange } from './data/macroCalendar';
+import { deleteSession, listSessions, saveSession } from './data/storage';
+import { getBucketTime, getCurrentMarkPrice, lowerBoundTime } from './engine/aggregator';
+import {
+  cancelLimitOrder,
+  computeAccountEquity,
+  computeUnrealizedPnl,
+  placeLimitOrder,
+  placeMarketOrder,
+  processMinuteBar,
+  setSessionMarginMode,
+  updatePositionTpSl,
+} from './engine/matchingEngine';
+import {
+  ALL_TIMEFRAMES,
+  DrawingItem,
+  IndicatorConfig,
+  MarginMode,
+  OrderSide,
+  PlaybackSpeed,
+  ReplaySession,
+  TIMEFRAME_LABELS,
+  TIMEFRAME_SECONDS,
+  Timeframe,
+} from './types/trading';
+import { formatPct, formatPrice, formatUSDT, formatUTC } from './utils/format';
+
+interface ToastNotice {
+  id: string;
+  text: string;
+  tone: 'info' | 'warn' | 'success';
+}
+
+export const App: React.FC = () => {
+  const [savedSessions, setSavedSessions] = useState<ReplaySession[]>([]);
+  const [activeSession, setActiveSession] = useState<ReplaySession | null>(null);
+  const [dataset, setDataset] = useState<MarketDataset | null>(null);
+
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [loadingPct, setLoadingPct] = useState<number>(0);
+  const [loadingMsg, setLoadingMsg] = useState<string>('');
+
+  // 3~5s opening warmup fly-through clock (null when finished)
+  const [warmupClock, setWarmupClock] = useState<number | null>(null);
+
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(15);
+  const [drawingTool, setDrawingTool] = useState<DrawingToolMode>('CURSOR');
+  const [openPopover, setOpenPopover] = useState<'TF' | 'IND' | 'AUTOPAUSE' | null>(null);
+  const [showSettlement, setShowSettlement] = useState<boolean>(false);
+  const [focusRequest, setFocusRequest] = useState<{ time: number; seq: number } | null>(null);
+  const [toasts, setToasts] = useState<ToastNotice[]>([]);
+
+  const sessionRef = useRef<ReplaySession | null>(null);
+  sessionRef.current = activeSession;
+
+  const pushToast = useCallback((text: string, tone: ToastNotice['tone'] = 'info') => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, text, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }, []);
+
+  const refreshSavedList = useCallback(async () => {
+    const list = await listSessions();
+    setSavedSessions(list);
+  }, []);
+
+  useEffect(() => {
+    void refreshSavedList();
+  }, [refreshSavedList]);
+
+  // Auto-persist active session changes to IndexedDB
+  useEffect(() => {
+    if (!activeSession) return;
+    const timer = setTimeout(() => {
+      void saveSession(activeSession);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [activeSession]);
+
+  const updateIndicators = useCallback((nextInd: IndicatorConfig) => {
+    saveIndicatorPrefs(nextInd);
+    setActiveSession((prev) => (prev ? { ...prev, indicators: nextInd } : prev));
+  }, []);
+
+  const macroEvents = useMemo(() => {
+    if (!activeSession) return [];
+    return getMacroEventsForRange(activeSession.startTime, activeSession.endTime);
+  }, [activeSession?.startTime, activeSession?.endTime]);
+
+  const effectiveClock = warmupClock ?? activeSession?.currentClock ?? 0;
+
+  const markPrice = useMemo(() => {
+    if (!dataset || !activeSession) return 0;
+    return getCurrentMarkPrice(dataset.minuteBars, dataset.preWarm['5m'], effectiveClock);
+  }, [dataset, activeSession, effectiveClock]);
+
+  // Opening 3.5-second rapid fly-through animation for newly created sessions
+  useEffect(() => {
+    if (warmupClock === null || !activeSession || !dataset) return;
+    const fromClock = dataset.flythroughStartClock;
+    const toClock = activeSession.startTime;
+    if (toClock <= fromClock) {
+      setWarmupClock(null);
+      return;
+    }
+
+    const durationMs = 3600;
+    const startTs = performance.now();
+    let rafId = 0;
+
+    const frame = (now: number) => {
+      const elapsed = now - startTs;
+      const ratio = Math.min(1, elapsed / durationMs);
+      const eased = 1 - Math.pow(1 - ratio, 3);
+      const nextClock = Math.floor((fromClock + (toClock - fromClock) * eased) / 60) * 60;
+      if (ratio >= 1) {
+        setWarmupClock(null);
+        pushToast('前序走势热身完毕，已停在模拟起点（按空格键开始回放）', 'success');
+      } else {
+        setWarmupClock(nextClock);
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+
+    rafId = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(rafId);
+  }, [warmupClock !== null, activeSession?.id, dataset, pushToast]);
+
+  const handleStartNewSession = async (cfg: {
+    name: string;
+    scenarioId?: string;
+    startDate: string;
+    endDate: string;
+    initialCapital: number;
+    pinnedTimeframes: Timeframe[];
+    calendarEnabled: boolean;
+  }) => {
+    const startSec = Math.floor(Date.parse(`${cfg.startDate}T00:00:00Z`) / 1000);
+    const endSec = Math.floor(Date.parse(`${cfg.endDate}T23:59:00Z`) / 1000) + 60;
+
+    setIsLoading(true);
+    setLoadingPct(5);
+    setLoadingMsg('正在初始化历史回放区间...');
+
+    const ds = await loadMarketDataset(startSec, endSec, (pct, msg) => {
+      setLoadingPct(pct);
+      setLoadingMsg(msg);
+    });
+
+    const leftTf: Timeframe = cfg.pinnedTimeframes.includes('15m')
+      ? '15m'
+      : cfg.pinnedTimeframes[0];
+    const rightTf: Timeframe = cfg.pinnedTimeframes.includes('4h')
+      ? '4h'
+      : cfg.pinnedTimeframes[cfg.pinnedTimeframes.length - 1];
+
+    const preferredIndicators = loadIndicatorPrefs();
+
+    const newSession: ReplaySession = {
+      id: `ses_${Date.now().toString(36)}`,
+      name: cfg.name,
+      scenarioId: cfg.scenarioId,
+      symbol: 'BTCUSDT',
+      startTime: startSec,
+      endTime: endSec,
+      currentClock: startSec,
+      status: 'ACTIVE',
+      initialCapital: cfg.initialCapital,
+      walletBalance: cfg.initialCapital,
+      marginMode: 'ISOLATED',
+      position: null,
+      openOrders: [],
+      trades: [],
+      equityHistory: [
+        { time: startSec, equity: cfg.initialCapital, balance: cfg.initialCapital, drawdownPct: 0 },
+      ],
+      peakEquity: cfg.initialCapital,
+      maxDrawdownPct: 0,
+      drawings: [],
+      pinnedTimeframes: cfg.pinnedTimeframes,
+      layoutMode: 'SINGLE',
+      leftTimeframe: leftTf,
+      rightTimeframe: rightTf,
+      indicators: preferredIndicators,
+      autoPause: {
+        onOrderFill: true,
+        onTpSl: true,
+        onPriceAlert: true,
+        onMacroEvent: true,
+      },
+      calendarEnabled: cfg.calendarEnabled,
+      notifiedMacroIds: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+
+    await saveSession(newSession);
+    await refreshSavedList();
+
+    setDataset(ds);
+    setActiveSession(newSession);
+    setIsPlaying(false);
+    setShowSettlement(false);
+    setIsLoading(false);
+    setWarmupClock(ds.flythroughStartClock);
+  };
+
+  const handleResumeSession = async (saved: ReplaySession) => {
+    setIsLoading(true);
+    setLoadingPct(10);
+    setLoadingMsg('正在恢复历史行情缓存...');
+    const ds = await loadMarketDataset(saved.startTime, saved.endTime, (pct, msg) => {
+      setLoadingPct(pct);
+      setLoadingMsg(msg);
+    });
+
+    // Seamlessly upgrade untouched v1 default EMA20/60/120 to user's preferred EMA 7/25/99
+    const upgraded: ReplaySession = isLegacyV1MaList(saved.indicators.maList)
+      ? { ...saved, indicators: loadIndicatorPrefs() }
+      : saved;
+
+    setDataset(ds);
+    setActiveSession(upgraded);
+    setWarmupClock(null);
+    setIsPlaying(false);
+    setShowSettlement(upgraded.status === 'COMPLETED');
+    setIsLoading(false);
+  };
+
+  const handleDeleteSession = async (id: string) => {
+    await deleteSession(id);
+    await refreshSavedList();
+  };
+
+  // Core step executor: steps N 1m bars sequentially through matching engine
+  const advanceMinutes = useCallback(
+    (minuteCount: number) => {
+      const cur = sessionRef.current;
+      if (!cur || !dataset || cur.status === 'COMPLETED') {
+        setIsPlaying(false);
+        return;
+      }
+
+      const next = structuredClone(cur);
+      let shouldPauseNow = false;
+
+      for (let step = 0; step < minuteCount; step++) {
+        if (next.currentClock >= next.endTime || next.status === 'COMPLETED') {
+          next.status = 'COMPLETED';
+          shouldPauseNow = true;
+          break;
+        }
+        const barIdx = lowerBoundTime(dataset.minuteBars, next.currentClock);
+        if (barIdx >= dataset.minuteBars.length) {
+          next.status = 'COMPLETED';
+          shouldPauseNow = true;
+          break;
+        }
+        const bar = dataset.minuteBars[barIdx];
+        const triggers = processMinuteBar(next, bar, macroEvents);
+        for (const tr of triggers) {
+          const tone =
+            tr.type === 'LIQUIDATED' || tr.type === 'SL_HIT'
+              ? 'warn'
+              : tr.type === 'TP_HIT' || tr.type === 'ORDER_FILLED'
+                ? 'success'
+                : 'info';
+          pushToast(tr.message, tone);
+          if (tr.shouldPause) {
+            shouldPauseNow = true;
+          }
+        }
+        if (shouldPauseNow || next.currentClock >= next.endTime) {
+          if (next.currentClock >= next.endTime) {
+            next.status = 'COMPLETED';
+          }
+          break;
+        }
+      }
+
+      next.updatedAt = Date.now();
+      setActiveSession(next);
+
+      if (shouldPauseNow) {
+        setIsPlaying(false);
+      }
+      if (next.status === 'COMPLETED') {
+        setIsPlaying(false);
+        setShowSettlement(true);
+      }
+    },
+    [dataset, macroEvents, pushToast]
+  );
+
+  // Continuous playback interval driven by selected speed (5m/s, 15m/s, 60m/s)
+  useEffect(() => {
+    if (!isPlaying || warmupClock !== null || !activeSession || activeSession.status === 'COMPLETED') {
+      return;
+    }
+
+    const intervalMs = speed === 5 ? 200 : speed === 15 ? 67 : 50;
+    const barsPerTick = speed === 60 ? 3 : 1;
+
+    const timer = setInterval(() => {
+      advanceMinutes(barsPerTick);
+    }, intervalMs);
+
+    return () => clearInterval(timer);
+  }, [isPlaying, speed, warmupClock, activeSession?.status, advanceMinutes]);
+
+  const handleStepNextBar = useCallback(() => {
+    const cur = sessionRef.current;
+    if (!cur || warmupClock !== null || cur.status === 'COMPLETED') return;
+    setIsPlaying(false);
+    const tf = cur.leftTimeframe;
+    const nextBarEnd = getBucketTime(cur.currentClock, tf) + TIMEFRAME_SECONDS[tf];
+    const mins = Math.max(1, Math.min(10080, Math.round((nextBarEnd - cur.currentClock) / 60)));
+    advanceMinutes(mins);
+  }, [warmupClock, advanceMinutes]);
+
+  useEffect(() => {
+    if (!activeSession) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (warmupClock !== null) {
+          setWarmupClock(null);
+          return;
+        }
+        if (activeSession.status !== 'COMPLETED') {
+          setIsPlaying((p) => !p);
+        }
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        handleStepNextBar();
+      } else if (e.code === 'Escape') {
+        setDrawingTool('CURSOR');
+        setOpenPopover(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeSession, warmupClock, handleStepNextBar]);
+
+  const handleBackToLauncher = async () => {
+    setIsPlaying(false);
+    setWarmupClock(null);
+    if (activeSession) {
+      await saveSession(activeSession);
+    }
+    await refreshSavedList();
+    setActiveSession(null);
+    setDataset(null);
+    setShowSettlement(false);
+  };
+
+  const handleFinishSession = async () => {
+    if (!activeSession) return;
+    setIsPlaying(false);
+    const next: ReplaySession = {
+      ...activeSession,
+      status: 'COMPLETED',
+      updatedAt: Date.now(),
+    };
+    setActiveSession(next);
+    await saveSession(next);
+    setShowSettlement(true);
+  };
+
+  if (!activeSession || !dataset) {
+    return (
+      <SessionLauncher
+        savedSessions={savedSessions}
+        isLoading={isLoading}
+        loadingPct={loadingPct}
+        loadingMsg={loadingMsg}
+        onStartNewSession={handleStartNewSession}
+        onResumeSession={handleResumeSession}
+        onDeleteSession={handleDeleteSession}
+      />
+    );
+  }
+
+  const equity = computeAccountEquity(activeSession, markPrice);
+  const unrealized = computeUnrealizedPnl(activeSession.position, markPrice);
+  const totalReturnPct =
+    activeSession.initialCapital > 0
+      ? ((equity - activeSession.initialCapital) / activeSession.initialCapital) * 100
+      : 0;
+  const progressPct = Math.min(
+    100,
+    Math.max(
+      0,
+      ((effectiveClock - activeSession.startTime) /
+        Math.max(1, activeSession.endTime - activeSession.startTime)) *
+        100
+    )
+  );
+
+  return (
+    <div className="terminal-shell" onClick={() => setOpenPopover(null)}>
+      {/* Top Control Header */}
+      <header className="terminal-topbar" onClick={(e) => e.stopPropagation()}>
+        <div className="topbar-left">
+          <button className="nav-back-btn" onClick={handleBackToLauncher} title="保存并返回存档首页">
+            <ArrowLeft size={15} /> 首页
+          </button>
+
+          <div className="symbol-clock-box">
+            <div className="symbol-row">
+              <strong>BTCUSDT</strong>
+              <span className="perp-tag">永续</span>
+              <span className="source-tag">
+                {dataset.source === 'BINANCE' ? 'Binance 1m 实盘源' : '本地高拟真源'}
+              </span>
+            </div>
+            <div className="clock-row">
+              <span>{formatUTC(effectiveClock)}</span>
+              <span className="progress-inline">({progressPct.toFixed(1)}%)</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Center Playback Controls */}
+        <div className="playback-bar">
+          <button
+            className={`play-toggle-btn ${isPlaying ? 'playing' : ''}`}
+            disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
+            onClick={() => setIsPlaying((p) => !p)}
+            title="空格键 (Space) 播放 / 暂停"
+          >
+            {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+            <span>{isPlaying ? '暂停' : '播放'}</span>
+          </button>
+
+          <button
+            className="step-btn"
+            disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
+            onClick={handleStepNextBar}
+            title="右方向键 (→) 步进下一根主图 K 线"
+          >
+            <SkipForward size={14} />
+            <span>+1 K线</span>
+          </button>
+
+          <div className="speed-selector">
+            <FastForward size={13} />
+            {([5, 15, 60] as PlaybackSpeed[]).map((sp) => (
+              <button
+                key={sp}
+                className={speed === sp ? 'active' : ''}
+                onClick={() => setSpeed(sp)}
+              >
+                {sp === 60 ? '1s=1h' : `1s=${sp}m`}
+              </button>
+            ))}
+          </div>
+
+          <div className="popover-anchor">
+            <button
+              className={`tool-btn ${openPopover === 'AUTOPAUSE' ? 'active' : ''}`}
+              onClick={() => setOpenPopover(openPopover === 'AUTOPAUSE' ? null : 'AUTOPAUSE')}
+            >
+              <Bell size={14} /> 自动暂停
+            </button>
+            {openPopover === 'AUTOPAUSE' && (
+              <div className="dropdown-popover">
+                <h4>智能自动暂停触发器</h4>
+                <label className="pop-check">
+                  <input
+                    type="checkbox"
+                    checked={activeSession.autoPause.onOrderFill}
+                    onChange={(e) =>
+                      setActiveSession({
+                        ...activeSession,
+                        autoPause: { ...activeSession.autoPause, onOrderFill: e.target.checked },
+                      })
+                    }
+                  />
+                  <span>限价委托成交时暂停</span>
+                </label>
+                <label className="pop-check">
+                  <input
+                    type="checkbox"
+                    checked={activeSession.autoPause.onTpSl}
+                    onChange={(e) =>
+                      setActiveSession({
+                        ...activeSession,
+                        autoPause: { ...activeSession.autoPause, onTpSl: e.target.checked },
+                      })
+                    }
+                  />
+                  <span>止盈 / 止损触发时暂停</span>
+                </label>
+                <label className="pop-check">
+                  <input
+                    type="checkbox"
+                    checked={activeSession.autoPause.onPriceAlert}
+                    onChange={(e) =>
+                      setActiveSession({
+                        ...activeSession,
+                        autoPause: { ...activeSession.autoPause, onPriceAlert: e.target.checked },
+                      })
+                    }
+                  />
+                  <span>触及图表价格预警线暂停</span>
+                </label>
+                <label className="pop-check">
+                  <input
+                    type="checkbox"
+                    checked={activeSession.autoPause.onMacroEvent}
+                    onChange={(e) =>
+                      setActiveSession({
+                        ...activeSession,
+                        autoPause: { ...activeSession.autoPause, onMacroEvent: e.target.checked },
+                      })
+                    }
+                  />
+                  <span>高星级宏观事件前15m暂停</span>
+                </label>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Chart Layout, Custom EMA/MA Settings, Drawings & Calendar */}
+        <div className="chart-tools-bar">
+          <button
+            className={`tool-btn ${activeSession.layoutMode === 'SINGLE' ? 'active' : ''}`}
+            onClick={() => setActiveSession({ ...activeSession, layoutMode: 'SINGLE' })}
+            title="单图模式"
+          >
+            <Square size={13} /> 单图
+          </button>
+          <button
+            className={`tool-btn ${activeSession.layoutMode === 'DUAL' ? 'active' : ''}`}
+            onClick={() => setActiveSession({ ...activeSession, layoutMode: 'DUAL' })}
+            title="左右双周期同屏"
+          >
+            <Columns size={13} /> 双图
+          </button>
+
+          <div className="popover-anchor">
+            <button
+              className={`tool-btn ${openPopover === 'TF' ? 'active' : ''}`}
+              onClick={() => setOpenPopover(openPopover === 'TF' ? null : 'TF')}
+            >
+              <CheckSquare size={13} /> 周期
+            </button>
+            {openPopover === 'TF' && (
+              <div className="dropdown-popover">
+                <h4>配置常驻 K 线周期</h4>
+                {ALL_TIMEFRAMES.map((tf) => (
+                  <label key={tf} className="pop-check">
+                    <input
+                      type="checkbox"
+                      checked={activeSession.pinnedTimeframes.includes(tf)}
+                      onChange={() => {
+                        const has = activeSession.pinnedTimeframes.includes(tf);
+                        if (has && activeSession.pinnedTimeframes.length <= 1) return;
+                        const nextList = has
+                          ? activeSession.pinnedTimeframes.filter((t) => t !== tf)
+                          : ALL_TIMEFRAMES.filter(
+                              (t) => t === tf || activeSession.pinnedTimeframes.includes(t)
+                            );
+                        setActiveSession({ ...activeSession, pinnedTimeframes: nextList });
+                      }}
+                    />
+                    <span>
+                      {TIMEFRAME_LABELS[tf]} ({tf})
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Upgraded Custom EMA(X) / MA(X) & Color Settings Popover */}
+          <div className="popover-anchor">
+            <button
+              className={`tool-btn ${openPopover === 'IND' ? 'active' : ''}`}
+              onClick={() => setOpenPopover(openPopover === 'IND' ? null : 'IND')}
+            >
+              <Settings2 size={13} /> 均线/量
+            </button>
+            {openPopover === 'IND' && (
+              <div className="dropdown-popover ind-custom-popover">
+                <div className="pop-header-row">
+                  <h4>自定义 EMA / MA 周期与颜色</h4>
+                  <button
+                    type="button"
+                    className="reset-ma-btn"
+                    onClick={() => updateIndicators(structuredClone(DEFAULT_INDICATOR_CONFIG))}
+                    title="重置为默认 EMA 7 / 25 / 99"
+                  >
+                    <RotateCcw size={11} /> 默认 7/25/99
+                  </button>
+                </div>
+
+                <label className="pop-check">
+                  <input
+                    type="checkbox"
+                    checked={activeSession.indicators.showVolume}
+                    onChange={(e) =>
+                      updateIndicators({
+                        ...activeSession.indicators,
+                        showVolume: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>显示底部成交量 (Volume)</span>
+                </label>
+
+                <label className="pop-check">
+                  <input
+                    type="checkbox"
+                    checked={activeSession.indicators.showAxisLabels ?? true}
+                    onChange={(e) =>
+                      updateIndicators({
+                        ...activeSession.indicators,
+                        showAxisLabels: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>在右侧价格轴显示均线数值标签</span>
+                </label>
+
+                <div className="ma-editor-list">
+                  {activeSession.indicators.maList.map((ma, idx) => (
+                    <div key={ma.id} className="pop-ma-custom-row">
+                      <input
+                        type="checkbox"
+                        checked={ma.enabled}
+                        onChange={(e) => {
+                          const list = [...activeSession.indicators.maList];
+                          list[idx] = { ...ma, enabled: e.target.checked };
+                          updateIndicators({ ...activeSession.indicators, maList: list });
+                        }}
+                      />
+
+                      <select
+                        value={ma.type}
+                        onChange={(e) => {
+                          const list = [...activeSession.indicators.maList];
+                          list[idx] = { ...ma, type: e.target.value as 'EMA' | 'MA' };
+                          updateIndicators({ ...activeSession.indicators, maList: list });
+                        }}
+                      >
+                        <option value="EMA">EMA</option>
+                        <option value="MA">MA</option>
+                      </select>
+
+                      <input
+                        type="number"
+                        min={1}
+                        max={999}
+                        value={ma.period}
+                        onChange={(e) => {
+                          const p = Math.max(1, Math.min(999, Number(e.target.value) || 7));
+                          const list = [...activeSession.indicators.maList];
+                          list[idx] = { ...ma, period: p };
+                          updateIndicators({ ...activeSession.indicators, maList: list });
+                        }}
+                        title="自定义均线周期"
+                      />
+
+                      <input
+                        type="color"
+                        value={ma.color}
+                        onChange={(e) => {
+                          const list = [...activeSession.indicators.maList];
+                          list[idx] = { ...ma, color: e.target.value };
+                          updateIndicators({ ...activeSession.indicators, maList: list });
+                        }}
+                        title="自定义均线颜色"
+                      />
+
+                      <button
+                        type="button"
+                        className="remove-ma-row-btn"
+                        title="删除该均线"
+                        onClick={() => {
+                          const list = activeSession.indicators.maList.filter(
+                            (item) => item.id !== ma.id
+                          );
+                          updateIndicators({ ...activeSession.indicators, maList: list });
+                        }}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {activeSession.indicators.maList.length < 6 && (
+                  <button
+                    type="button"
+                    className="add-ma-row-btn"
+                    onClick={() => {
+                      const nextIdx = activeSession.indicators.maList.length;
+                      const nextColor = COLOR_SWATCHES[nextIdx % COLOR_SWATCHES.length];
+                      const nextPeriod = [7, 25, 99, 144, 200, 50][nextIdx] ?? 30;
+                      const list = [
+                        ...activeSession.indicators.maList,
+                        {
+                          id: `ma_${Date.now().toString(36)}`,
+                          type: 'EMA' as const,
+                          period: nextPeriod,
+                          color: nextColor,
+                          enabled: true,
+                        },
+                      ];
+                      updateIndicators({ ...activeSession.indicators, maList: list });
+                    }}
+                  >
+                    <Plus size={13} /> 新增自定义均线
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          <span className="toolbar-divider" />
+
+          {/* Drawing Tools */}
+          <button
+            className={`tool-btn ${drawingTool === 'CURSOR' ? 'active' : ''}`}
+            onClick={() => setDrawingTool('CURSOR')}
+            title="常规看盘指针"
+          >
+            <MousePointer size={13} />
+          </button>
+          <button
+            className={`tool-btn ${drawingTool === 'HLINE' ? 'active' : ''}`}
+            onClick={() => setDrawingTool(drawingTool === 'HLINE' ? 'CURSOR' : 'HLINE')}
+            title="绘制水平支撑/阻力线"
+          >
+            <Minus size={13} /> 支撑线
+          </button>
+          <button
+            className={`tool-btn ${drawingTool === 'ALERT_LINE' ? 'active' : ''}`}
+            onClick={() => setDrawingTool(drawingTool === 'ALERT_LINE' ? 'CURSOR' : 'ALERT_LINE')}
+            title="放置价格预警线（触及自动暂停）"
+          >
+            <Bell size={13} /> 预警线
+          </button>
+          <button
+            className={`tool-btn ${drawingTool === 'TRENDLINE' ? 'active' : ''}`}
+            onClick={() => setDrawingTool(drawingTool === 'TRENDLINE' ? 'CURSOR' : 'TRENDLINE')}
+            title="绘制跨周期同步趋势线"
+          >
+            <TrendingUp size={13} /> 趋势线
+          </button>
+          {activeSession.drawings.length > 0 && (
+            <button
+              className="tool-btn"
+              title="清空全部画线"
+              onClick={() => setActiveSession({ ...activeSession, drawings: [] })}
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+
+          <span className="toolbar-divider" />
+
+          <button
+            className={`tool-btn ${activeSession.calendarEnabled ? 'active-gold' : ''}`}
+            onClick={() =>
+              setActiveSession({
+                ...activeSession,
+                calendarEnabled: !activeSession.calendarEnabled,
+              })
+            }
+            title="开关结构化财经日历模块"
+          >
+            <Calendar size={13} /> 财经日历
+          </button>
+        </div>
+
+        {/* Right Account Summary & Settle Button */}
+        <div className="topbar-account">
+          <div className="acct-stat">
+            <small>账户净值</small>
+            <strong>{formatUSDT(equity)}</strong>
+          </div>
+          <div className="acct-stat">
+            <small>浮动盈亏</small>
+            <strong className={unrealized >= 0 ? 'text-up' : 'text-down'}>
+              {formatUSDT(unrealized, true)}
+            </strong>
+          </div>
+          <div className="acct-stat">
+            <small>总收益率</small>
+            <strong className={totalReturnPct >= 0 ? 'text-up' : 'text-down'}>
+              {formatPct(totalReturnPct)}
+            </strong>
+          </div>
+
+          {activeSession.status === 'COMPLETED' ? (
+            <button className="settle-btn done" onClick={() => setShowSettlement(true)}>
+              <Activity size={14} /> 查看复盘报告
+            </button>
+          ) : (
+            <button className="settle-btn" onClick={handleFinishSession}>
+              <Flag size={14} /> 结束结算
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Warmup Fly-through Banner */}
+      {warmupClock !== null && (
+        <div className="warmup-banner">
+          <span>⚡ 正在快速推演开局前历史走势以建立盘感... ({formatUTC(warmupClock)})</span>
+          <button onClick={() => setWarmupClock(null)}>立即跳过热身</button>
+        </div>
+      )}
+
+      {/* Toast Notifications */}
+      {toasts.length > 0 && (
+        <div className="toast-stack">
+          {toasts.map((t) => (
+            <div key={t.id} className={`toast-item toast-${t.tone}`}>
+              {t.text}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Main Workspace */}
+      <div className="terminal-body">
+        <div className="workspace-left">
+          <div className={`charts-grid ${activeSession.layoutMode === 'DUAL' ? 'dual' : 'single'}`}>
+            <ChartPane
+              paneId="left"
+              timeframe={activeSession.leftTimeframe}
+              pinnedTimeframes={activeSession.pinnedTimeframes}
+              onChangeTimeframe={(tf) => setActiveSession({ ...activeSession, leftTimeframe: tf })}
+              preWarmBars={dataset.preWarm[activeSession.leftTimeframe]}
+              minuteBars={dataset.minuteBars}
+              currentClock={effectiveClock}
+              indicators={activeSession.indicators}
+              position={activeSession.position}
+              openOrders={activeSession.openOrders}
+              trades={activeSession.trades}
+              drawings={activeSession.drawings}
+              activeTool={drawingTool}
+              onAddDrawing={(d: DrawingItem) =>
+                setActiveSession((prev) =>
+                  prev ? { ...prev, drawings: [...prev.drawings, d] } : prev
+                )
+              }
+              onRemoveDrawing={(id: string) =>
+                setActiveSession((prev) =>
+                  prev ? { ...prev, drawings: prev.drawings.filter((d) => d.id !== id) } : prev
+                )
+              }
+              onResetTool={() => setDrawingTool('CURSOR')}
+              macroEvents={macroEvents}
+              calendarEnabled={activeSession.calendarEnabled}
+              focusRequest={focusRequest}
+            />
+
+            {activeSession.layoutMode === 'DUAL' && (
+              <ChartPane
+                paneId="right"
+                timeframe={activeSession.rightTimeframe}
+                pinnedTimeframes={activeSession.pinnedTimeframes}
+                onChangeTimeframe={(tf) =>
+                  setActiveSession({ ...activeSession, rightTimeframe: tf })
+                }
+                preWarmBars={dataset.preWarm[activeSession.rightTimeframe]}
+                minuteBars={dataset.minuteBars}
+                currentClock={effectiveClock}
+                indicators={activeSession.indicators}
+                position={activeSession.position}
+                openOrders={activeSession.openOrders}
+                trades={activeSession.trades}
+                drawings={activeSession.drawings}
+                activeTool={drawingTool}
+                onAddDrawing={(d: DrawingItem) =>
+                  setActiveSession((prev) =>
+                    prev ? { ...prev, drawings: [...prev.drawings, d] } : prev
+                  )
+                }
+                onRemoveDrawing={(id: string) =>
+                  setActiveSession((prev) =>
+                    prev ? { ...prev, drawings: prev.drawings.filter((d) => d.id !== id) } : prev
+                  )
+                }
+                onResetTool={() => setDrawingTool('CURSOR')}
+                macroEvents={macroEvents}
+                calendarEnabled={activeSession.calendarEnabled}
+                focusRequest={focusRequest}
+              />
+            )}
+          </div>
+
+          <BottomAccountPanel
+            session={activeSession}
+            markPrice={markPrice}
+            macroEvents={macroEvents}
+            onClosePositionPct={(pct: number) => {
+              if (!activeSession.position) return;
+              const opp: OrderSide = activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
+              const sizeToClose =
+                pct >= 100
+                  ? activeSession.position.size
+                  : Number(((activeSession.position.size * pct) / 100).toFixed(6));
+              const res = placeMarketOrder(activeSession, {
+                side: opp,
+                markPrice,
+                size: sizeToClose,
+                leverage: activeSession.position.leverage,
+                reduceOnly: true,
+              });
+              if (!res.error) {
+                setActiveSession(res.session);
+                pushToast(`已市价平仓 ${pct}% (${sizeToClose} BTC @ ${formatPrice(markPrice)})`, 'info');
+              }
+            }}
+            onPlaceLimitClose={(price: number, size: number) => {
+              if (!activeSession.position) return '当前没有持仓';
+              const opp: OrderSide = activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
+              const res = placeLimitOrder(activeSession, {
+                side: opp,
+                price,
+                markPrice,
+                size,
+                leverage: activeSession.position.leverage,
+                reduceOnly: true,
+              });
+              if (res.error) return res.error;
+              setActiveSession(res.session);
+              pushToast(
+                `已挂限价平仓单: ${opp === 'SHORT' ? '卖出平多' : '买入平空'} ${size} BTC @ ${formatPrice(price)}`,
+                'success'
+              );
+              return undefined;
+            }}
+            onUpdateTpSl={(tp?: number, sl?: number) => {
+              const res = updatePositionTpSl(activeSession, markPrice, tp, sl);
+              if (res.error) return res.error;
+              setActiveSession(res.session);
+              pushToast('持仓止盈/止损已更新', 'success');
+              return undefined;
+            }}
+            onCancelOrder={(orderId: string) => {
+              setActiveSession(cancelLimitOrder(activeSession, orderId));
+              pushToast('限价委托已撤销', 'info');
+            }}
+            onCancelAllOrders={() => {
+              setActiveSession({ ...activeSession, openOrders: [], updatedAt: Date.now() });
+              pushToast('已撤销全部未成交委托', 'info');
+            }}
+            onFocusTradeTime={(time: number) =>
+              setFocusRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
+            }
+            onRemoveDrawing={(id: string) =>
+              setActiveSession({
+                ...activeSession,
+                drawings: activeSession.drawings.filter((d) => d.id !== id),
+              })
+            }
+            onToggleAlertArm={(id: string) =>
+              setActiveSession({
+                ...activeSession,
+                drawings: activeSession.drawings.map((d) =>
+                  d.id === id
+                    ? {
+                        ...d,
+                        isAlert: true,
+                        alertTriggered: false,
+                        color: '#f59e0b',
+                      }
+                    : d
+                ),
+              })
+            }
+          />
+        </div>
+
+        <OrderPanel
+          session={activeSession}
+          markPrice={markPrice}
+          disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
+          onChangeMarginMode={(mode: MarginMode) => {
+            const res = setSessionMarginMode(activeSession, mode);
+            if (res.error) return res.error;
+            setActiveSession(res.session);
+            pushToast(`已切换为${mode === 'CROSS' ? '全仓 (Cross)' : '逐仓 (Isolated)'}保证金模式`, 'info');
+            return undefined;
+          }}
+          onSubmitMarket={(params) => {
+            const res = placeMarketOrder(activeSession, { ...params, markPrice });
+            if (res.error) return res.error;
+            setActiveSession(res.session);
+            pushToast(
+              `市价${params.side === 'LONG' ? '买入/做多' : '卖出/做空'} ${params.size} BTC @ ${formatPrice(markPrice)}`,
+              'success'
+            );
+            return undefined;
+          }}
+          onSubmitLimit={(params) => {
+            const res = placeLimitOrder(activeSession, { ...params, markPrice });
+            if (res.error) return res.error;
+            setActiveSession(res.session);
+            pushToast(
+              `已提交限价委托: ${
+                params.reduceOnly
+                  ? params.side === 'SHORT'
+                    ? '卖出平多'
+                    : '买入平空'
+                  : params.side === 'LONG'
+                    ? '买多'
+                    : '卖空'
+              } ${params.size} BTC @ ${formatPrice(params.price)}`,
+              'info'
+            );
+            return undefined;
+          }}
+        />
+      </div>
+
+      {showSettlement && (
+        <SettlementModal
+          session={activeSession}
+          markPrice={markPrice}
+          onCloseModal={() => setShowSettlement(false)}
+          onBackToLauncher={handleBackToLauncher}
+          onJumpToTrade={(time: number) =>
+            setFocusRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
+          }
+        />
+      )}
+    </div>
+  );
+};
