@@ -125,6 +125,7 @@ export interface DrawingItem {
   color: string;
   isAlert?: boolean;
   alertTriggered?: boolean;
+  extendRight?: boolean;
   label?: string;
 }
 

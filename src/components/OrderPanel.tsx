@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { HelpCircle } from 'lucide-react';
+import { MacroAssetId } from '../data/macroMarkets';
+import { MacroMonitorWidget } from './MacroMonitorWidget';
 import {
   MAKER_FEE_RATE,
   TAKER_FEE_RATE,
@@ -13,7 +15,9 @@ import { formatPrice, formatUSDT } from '../utils/format';
 interface OrderPanelProps {
   session: ReplaySession;
   markPrice: number;
+  currentClock: number;
   disabled: boolean;
+  onInspectMacro: (assetId: MacroAssetId) => void;
   onChangeMarginMode: (mode: MarginMode) => string | undefined;
   onSubmitMarket: (params: {
     side: OrderSide;
@@ -39,7 +43,9 @@ const LEVERAGE_OPTIONS = [1, 3, 5, 10, 20, 50];
 export const OrderPanel: React.FC<OrderPanelProps> = ({
   session,
   markPrice,
+  currentClock,
   disabled,
+  onInspectMacro,
   onChangeMarginMode,
   onSubmitMarket,
   onSubmitLimit,
@@ -451,6 +457,9 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
           <b>{formatUSDT(estFee)} USDT</b>
         </div>
       </div>
+
+      {/* Bottom-Right Macro Environment Monitor */}
+      <MacroMonitorWidget currentClock={currentClock} onInspectAsset={onInspectMacro} />
     </aside>
   );
 };

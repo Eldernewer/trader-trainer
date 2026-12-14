@@ -7,6 +7,7 @@ import {
   setSessionMarginMode,
 } from '../matchingEngine';
 import { Candle, ReplaySession } from '../../types/trading';
+import { getAllMacroSnapshots, getFedStatusAtClock, getMacroCandlesAtClock } from '../../data/macroMarkets';
 
 function createMockSession(startTime: number): ReplaySession {
   return {
@@ -235,5 +236,20 @@ describe('Perpetual futures matching engine', () => {
     }).session;
     expect(closedAll.position).toBeNull();
     expect(closedAll.openOrders).toHaveLength(0);
+  });
+
+  it('synchronizes historical Fed Rate and macro index snapshots strictly up to simulation clock without lookahead', () => {
+    // 2020-03-14 12:00 UTC -> before March 15 emergency zero-rate cut (rate should still be 1.25%)
+    const beforeCut = Date.UTC(2020, 2, 14, 12, 0, 0) / 1000;
+    expect(getFedStatusAtClock(beforeCut).current.upperRate).toBe(1.25);
+
+    // 2020-03-16 00:00 UTC -> after March 15 21:00 UTC emergency cut (rate must drop to 0.25%)
+    const afterCut = Date.UTC(2020, 2, 16, 0, 0, 0) / 1000;
+    expect(getFedStatusAtClock(afterCut).current.upperRate).toBe(0.25);
+
+    const snaps = getAllMacroSnapshots(afterCut);
+    expect(snaps).toHaveLength(4);
+    const dxyBars = getMacroCandlesAtClock('DXY', afterCut, 30);
+    expect(dxyBars[dxyBars.length - 1].time).toBeLessThanOrEqual(afterCut);
   });
 });

@@ -52,6 +52,7 @@ interface ChartPaneProps {
   drawings: DrawingItem[];
   activeTool: DrawingToolMode;
   onAddDrawing: (item: DrawingItem) => void;
+  onUpdateDrawing: (item: DrawingItem) => void;
   onRemoveDrawing: (id: string) => void;
   onResetTool: () => void;
   macroEvents: MacroEvent[];
@@ -67,6 +68,24 @@ interface HoverLegend {
   volume: number;
   changePct: number;
 }
+
+type DragEditState =
+  | {
+      kind: 'HLINE';
+      drawing: DrawingItem;
+    }
+  | {
+      kind: 'TREND_PT';
+      drawing: DrawingItem;
+      pointIndex: 0 | 1;
+    }
+  | {
+      kind: 'TREND_BODY';
+      drawing: DrawingItem;
+      startLogical: number;
+      startPrice: number;
+      origPoints: [DrawingPoint, DrawingPoint];
+    };
 
 function timeToLogicalIndex(candles: Candle[], tf: Timeframe, targetTime: number): number | null {
   if (candles.length === 0) return null;
@@ -114,6 +133,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   drawings,
   activeTool,
   onAddDrawing,
+  onUpdateDrawing,
   onRemoveDrawing,
   onResetTool,
   macroEvents,
@@ -130,9 +150,21 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
 
   const [hoverLegend, setHoverLegend] = useState<HoverLegend | null>(null);
   const [hoverMaValues, setHoverMaValues] = useState<Record<string, number> | null>(null);
+
+  // Trendline creation state (supports BOTH click-move-click AND press-drag-release!)
   const [draftPoint, setDraftPoint] = useState<DrawingPoint | null>(null);
   const [cursorCoord, setCursorCoord] = useState<{ x: number; y: number } | null>(null);
-  const [, setOverlayTick] = useState(0);
+  const draftPressPixelRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Selection & hover & drag-editing for existing support lines and trendlines
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [dragEdit, setDragEdit] = useState<DragEditState | null>(null);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
+    width: 800,
+    height: 500,
+  });
+  const [overlayTick, setOverlayTick] = useState(0);
 
   // Build zero-lookahead candles for this timeframe
   const candles = useMemo(
@@ -143,7 +175,6 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   const candlesRef = useRef<Candle[]>(candles);
   candlesRef.current = candles;
 
-  // Precompute active MA/EMA series points so latest values are always available for the legend
   const computedMaMap = useMemo(() => {
     const map = new Map<string, LinePoint[]>();
     for (const ma of indicators.maList) {
@@ -193,15 +224,111 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     return out;
   }, [indicators.maList, hoverMaValues, computedMaMap]);
 
-  // Trigger SVG overlay re-projection
   const refreshOverlay = useCallback(() => {
     setOverlayTick((v) => (v + 1) % 1000000);
   }, []);
+
+  // Convert local (x, y) pixel in chart container to { time, price, logical }
+  const pixelToChartPoint = useCallback(
+    (x: number, y: number): { time: number; price: number; logical: number } | null => {
+      const chart = chartRef.current;
+      const candleSeries = candleSeriesRef.current;
+      if (!chart || !candleSeries) return null;
+      const price = candleSeries.coordinateToPrice(y);
+      if (price === null || price <= 0) return null;
+      const logical = chart.timeScale().coordinateToLogical(x);
+      if (logical === null) return null;
+      const t = logicalIndexToTime(candlesRef.current, timeframe, logical) ?? currentClock;
+      return {
+        time: t,
+        price: Number(price.toFixed(1)),
+        logical,
+      };
+    },
+    [timeframe, currentClock]
+  );
+
+  // Keyboard Delete / Backspace removes currently selected support line or trendline
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        onRemoveDrawing(selectedId);
+        setSelectedId(null);
+      } else if (e.key === 'Escape') {
+        setSelectedId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedId, onRemoveDrawing]);
+
+  // Global window drag handler while dragging an existing support line or trendline endpoint/body
+  useEffect(() => {
+    if (!dragEdit) return;
+
+    const onWinMove = (e: MouseEvent) => {
+      const el = containerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const x = Math.max(0, Math.min(rect.width - 50, e.clientX - rect.left));
+      const y = Math.max(4, Math.min(rect.height - 24, e.clientY - rect.top));
+      const pt = pixelToChartPoint(x, y);
+      if (!pt) return;
+
+      if (dragEdit.kind === 'HLINE') {
+        onUpdateDrawing({
+          ...dragEdit.drawing,
+          alertTriggered: false,
+          points: [{ time: dragEdit.drawing.points[0]?.time ?? pt.time, price: pt.price }],
+        });
+      } else if (dragEdit.kind === 'TREND_PT') {
+        const nextPts = [...dragEdit.drawing.points];
+        nextPts[dragEdit.pointIndex] = { time: pt.time, price: pt.price };
+        onUpdateDrawing({
+          ...dragEdit.drawing,
+          points: nextPts,
+        });
+      } else if (dragEdit.kind === 'TREND_BODY') {
+        const deltaLogical = Math.round(pt.logical - dragEdit.startLogical);
+        const deltaPrice = pt.price - dragEdit.startPrice;
+        const tfSec = TIMEFRAME_SECONDS[timeframe];
+        const p0: DrawingPoint = {
+          time: dragEdit.origPoints[0].time + deltaLogical * tfSec,
+          price: Math.max(1, Number((dragEdit.origPoints[0].price + deltaPrice).toFixed(1))),
+        };
+        const p1: DrawingPoint = {
+          time: dragEdit.origPoints[1].time + deltaLogical * tfSec,
+          price: Math.max(1, Number((dragEdit.origPoints[1].price + deltaPrice).toFixed(1))),
+        };
+        onUpdateDrawing({
+          ...dragEdit.drawing,
+          points: [p0, p1],
+        });
+      }
+    };
+
+    const onWinUp = () => {
+      setDragEdit(null);
+    };
+
+    window.addEventListener('mousemove', onWinMove);
+    window.addEventListener('mouseup', onWinUp);
+    return () => {
+      window.removeEventListener('mousemove', onWinMove);
+      window.removeEventListener('mouseup', onWinUp);
+    };
+  }, [dragEdit, onUpdateDrawing, pixelToChartPoint, timeframe]);
 
   // Initialize Lightweight Chart instance once per pane
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+
+    setStageSize({ width: el.clientWidth, height: el.clientHeight });
 
     const chart = createChart(el, {
       width: el.clientWidth,
@@ -239,7 +366,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         borderColor: '#1e2329',
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 10,
+        rightOffset: 12,
         barSpacing: 8,
       },
     });
@@ -265,6 +392,10 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     chartRef.current = chart;
     candleSeriesRef.current = candleSeries;
     volumeSeriesRef.current = volumeSeries;
+
+    chart.subscribeClick(() => {
+      setSelectedId(null);
+    });
 
     chart.subscribeCrosshairMove((param) => {
       if (!param.time || !param.point) {
@@ -307,6 +438,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         const { width, height } = entry.contentRect;
         if (width > 0 && height > 0) {
           chart.applyOptions({ width, height });
+          setStageSize({ width, height });
           refreshOverlay();
         }
       }
@@ -353,7 +485,6 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       volumeSeries.setData([]);
     }
 
-    // Sync MA / EMA series
     const showAxisLabels = indicators.showAxisLabels ?? true;
     const activeIds = new Set(indicators.maList.filter((m) => m.enabled).map((m) => m.id));
     for (const [id, s] of maSeriesMapRef.current.entries()) {
@@ -395,13 +526,12 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       );
     }
 
-    // Set clean initial visible window on timeframe change
     if (prevTimeframeRef.current !== timeframe && candles.length > 0) {
       prevTimeframeRef.current = timeframe;
       const total = candles.length;
       chart.timeScale().setVisibleLogicalRange({
         from: Math.max(0, total - 110),
-        to: total + 10,
+        to: total + 12,
       });
     }
 
@@ -524,17 +654,18 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
 
     for (const d of drawings) {
       if (d.type === 'hline' && d.points[0]) {
+        const isSelected = selectedId === d.id || hoveredId === d.id;
         addLine({
           price: d.points[0].price,
           color: d.isAlert ? (d.alertTriggered ? '#6b7280' : '#f59e0b') : d.color,
-          lineWidth: 1,
+          lineWidth: isSelected ? 2 : 1,
           lineStyle: d.isAlert ? LineStyle.Dashed : LineStyle.Solid,
           axisLabelVisible: true,
           title: d.isAlert ? (d.alertTriggered ? '预警(已触发)' : '预警线') : '支撑/阻力',
         });
       }
     }
-  }, [position, openOrders, drawings]);
+  }, [position, openOrders, drawings, selectedId, hoveredId]);
 
   // Focus jump when user clicks a historical trade row
   useEffect(() => {
@@ -552,80 +683,141 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   useEffect(() => {
     if (activeTool !== 'TRENDLINE') {
       setDraftPoint(null);
+      draftPressPixelRef.current = null;
     }
   }, [activeTool]);
 
-  // Handle drawing clicks on the SVG interaction layer
-  const handleOverlayClick = (e: React.MouseEvent<SVGSVGElement>) => {
+  // Creation handlers: supports BOTH click-move-click AND press-drag-release!
+  const handleStageMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
     if (activeTool === 'CURSOR') return;
-    const chart = chartRef.current;
-    const candleSeries = candleSeriesRef.current;
     const el = containerRef.current;
-    if (!chart || !candleSeries || !el) return;
+    if (!el) return;
 
     const rect = el.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-
-    const price = candleSeries.coordinateToPrice(y);
-    if (price === null || price <= 0) return;
-
-    const logical = chart.timeScale().coordinateToLogical(x);
-    const clickedTime =
-      logical !== null ? logicalIndexToTime(candlesRef.current, timeframe, logical) : currentClock;
-    if (!clickedTime) return;
+    const pt = pixelToChartPoint(x, y);
+    if (!pt) return;
 
     if (activeTool === 'HLINE' || activeTool === 'ALERT_LINE') {
+      const id = `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       onAddDrawing({
-        id: `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        id,
         type: 'hline',
-        points: [{ time: clickedTime, price: Number(price.toFixed(1)) }],
+        points: [{ time: pt.time, price: pt.price }],
         color: activeTool === 'ALERT_LINE' ? '#f59e0b' : '#a855f7',
         isAlert: activeTool === 'ALERT_LINE',
         alertTriggered: false,
       });
+      setSelectedId(id);
       onResetTool();
       return;
     }
 
     if (activeTool === 'TRENDLINE') {
-      const pt: DrawingPoint = { time: clickedTime, price: Number(price.toFixed(1)) };
       if (!draftPoint) {
-        setDraftPoint(pt);
+        // Anchor Point 1 immediately; user can either hold & drag to Point 2 OR release & move freely to click Point 2!
+        setDraftPoint({ time: pt.time, price: pt.price });
         setCursorCoord({ x, y });
+        draftPressPixelRef.current = { x, y };
       } else {
+        // Second click completes Point 2!
+        const id = `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
         onAddDrawing({
-          id: `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-          points: [draftPoint, pt],
+          id,
           type: 'trendline',
+          points: [draftPoint, { time: pt.time, price: pt.price }],
           color: '#38bdf8',
+          extendRight: false,
         });
         setDraftPoint(null);
+        draftPressPixelRef.current = null;
+        setSelectedId(id);
         onResetTool();
       }
     }
   };
 
-  const handleOverlayMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  const handleStageMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
     if (activeTool === 'TRENDLINE' && draftPoint && containerRef.current) {
       const rect = containerRef.current.getBoundingClientRect();
       setCursorCoord({ x: e.clientX - rect.left, y: e.clientY - rect.top });
     }
   };
 
-  // Project trendlines & delete handles onto SVG coordinates
+  const handleStageMouseUp = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (
+      activeTool === 'TRENDLINE' &&
+      draftPoint &&
+      draftPressPixelRef.current &&
+      containerRef.current
+    ) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const dist = Math.hypot(
+        x - draftPressPixelRef.current.x,
+        y - draftPressPixelRef.current.y
+      );
+      // If user held & dragged >= 10px, finish Point 2 right on mouse release!
+      if (dist >= 10) {
+        const pt = pixelToChartPoint(x, y);
+        if (pt) {
+          const id = `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+          onAddDrawing({
+            id,
+            type: 'trendline',
+            points: [draftPoint, { time: pt.time, price: pt.price }],
+            color: '#38bdf8',
+            extendRight: false,
+          });
+          setDraftPoint(null);
+          draftPressPixelRef.current = null;
+          setSelectedId(id);
+          onResetTool();
+          return;
+        }
+      }
+      // Otherwise it was a single click at Point 1 -> keep draftPoint open so user can move freely to click Point 2
+      draftPressPixelRef.current = null;
+    }
+  };
+
+  // Project horizontal support/alert lines onto SVG for hover/select/drag/delete right on chart!
+  const projectedHlines = useMemo(() => {
+    const candleSeries = candleSeriesRef.current;
+    if (!candleSeries || candles.length === 0) return [];
+    const out: {
+      drawing: DrawingItem;
+      y: number;
+      price: number;
+    }[] = [];
+
+    for (const d of drawings) {
+      if (d.type !== 'hline' || !d.points[0]) continue;
+      const y = candleSeries.priceToCoordinate(d.points[0].price);
+      if (y === null || y < 0 || y > stageSize.height - 20) continue;
+      out.push({ drawing: d, y, price: d.points[0].price });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawings, candles, stageSize, overlayTick, selectedId, hoveredId]);
+
+  // Project trendlines, ray extensions & draggable endpoints onto SVG coordinates
   const projectedTrendlines = useMemo(() => {
     const chart = chartRef.current;
     const candleSeries = candleSeriesRef.current;
     if (!chart || !candleSeries || candles.length === 0) return [];
 
+    const maxDrawX = Math.max(100, stageSize.width - 68);
     const out: {
-      id: string;
+      drawing: DrawingItem;
       x1: number;
       y1: number;
       x2: number;
       y2: number;
-      color: string;
+      rayX2: number;
+      rayY2: number;
     }[] = [];
 
     for (const d of drawings) {
@@ -638,11 +830,25 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       const y1 = candleSeries.priceToCoordinate(d.points[0].price);
       const y2 = candleSeries.priceToCoordinate(d.points[1].price);
       if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
-      out.push({ id: d.id, x1, y1, x2, y2, color: d.color });
+
+      let rayX2: number = Number(x2);
+      let rayY2: number = Number(y2);
+      if (d.extendRight && Math.abs(x2 - x1) > 1) {
+        const slope = (y2 - y1) / (x2 - x1);
+        if (x2 > x1 && maxDrawX > x2) {
+          rayX2 = maxDrawX;
+          rayY2 = y1 + slope * (rayX2 - x1);
+        } else if (x2 < x1 && x2 > 0) {
+          rayX2 = 0;
+          rayY2 = y1 + slope * (rayX2 - x1);
+        }
+      }
+
+      out.push({ drawing: d, x1, y1, x2, y2, rayX2, rayY2 });
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawings, candles, timeframe, hoverLegend, cursorCoord, position]);
+  }, [drawings, candles, timeframe, stageSize, overlayTick, selectedId, hoveredId]);
 
   const draftStartCoord = useMemo(() => {
     if (!draftPoint || !chartRef.current || !candleSeriesRef.current) return null;
@@ -652,13 +858,21 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     const y = candleSeriesRef.current.priceToCoordinate(draftPoint.price);
     if (x === null || y === null) return null;
     return { x, y };
-  }, [draftPoint, candles, timeframe]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftPoint, candles, timeframe, overlayTick]);
+
+  const draftCursorPrice = useMemo(() => {
+    if (!draftPoint || !cursorCoord || !candleSeriesRef.current) return null;
+    return candleSeriesRef.current.coordinateToPrice(cursorCoord.y);
+  }, [draftPoint, cursorCoord]);
 
   const visibleTabs = useMemo(() => {
     const set = new Set<Timeframe>(pinnedTimeframes);
     set.add(timeframe);
     return (['5m', '15m', '1h', '4h', '1d', '1w'] as Timeframe[]).filter((t) => set.has(t));
   }, [pinnedTimeframes, timeframe]);
+
+  const chartAreaWidth = Math.max(120, stageSize.width - 70);
 
   return (
     <div
@@ -681,7 +895,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         </div>
       </div>
 
-      {/* Chart Canvas + Floating OHLCV / EMA Values Overlay + SVG Synced Trendlines */}
+      {/* Chart Canvas + Floating OHLCV / EMA Values Overlay + SVG Interactive Drawings */}
       <div className="chart-canvas-stage">
         <div className="chart-floating-legend">
           {latestLegend && (
@@ -726,37 +940,270 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
 
         <svg
           className={`drawing-svg-overlay ${activeTool !== 'CURSOR' ? 'drawing-active' : ''}`}
-          onClick={handleOverlayClick}
-          onMouseMove={handleOverlayMouseMove}
+          onMouseDown={handleStageMouseDown}
+          onMouseMove={handleStageMouseMove}
+          onMouseUp={handleStageMouseUp}
         >
-          {projectedTrendlines.map((tl) => (
-            <g key={tl.id} className="trendline-group">
-              <line
-                x1={tl.x1}
-                y1={tl.y1}
-                x2={tl.x2}
-                y2={tl.y2}
-                stroke={tl.color}
-                strokeWidth={2}
-              />
-              <circle cx={tl.x1} cy={tl.y1} r={3.5} fill={tl.color} />
-              <circle cx={tl.x2} cy={tl.y2} r={3.5} fill={tl.color} />
-              <g
-                className="drawing-delete-btn"
-                transform={`translate(${(tl.x1 + tl.x2) / 2}, ${(tl.y1 + tl.y2) / 2 - 10})`}
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  onRemoveDrawing(tl.id);
-                }}
-              >
-                <rect x={-9} y={-9} width={18} height={18} rx={4} fill="#1e2329" stroke="#474d57" />
-                <text x={0} y={4} textAnchor="middle" fill="#eaecef" fontSize={11}>
-                  ×
-                </text>
-              </g>
-            </g>
-          ))}
+          {/* 1. Interactive Horizontal Support / Alert Lines (hover/select to drag up/down or delete!) */}
+          {projectedHlines.map(({ drawing: d, y, price }) => {
+            const isActive = selectedId === d.id || hoveredId === d.id;
+            const badgeX = Math.max(90, chartAreaWidth - 155);
 
+            return (
+              <g
+                key={d.id}
+                onMouseEnter={() => setHoveredId(d.id)}
+                onMouseLeave={() => setHoveredId((prev) => (prev === d.id ? null : prev))}
+              >
+                {/* Wide transparent hit zone for easy clicking & vertical dragging */}
+                <line
+                  x1={0}
+                  y1={y}
+                  x2={chartAreaWidth}
+                  y2={y}
+                  stroke="transparent"
+                  strokeWidth={14}
+                  className="hline-hit-stroke"
+                  onMouseDown={(ev) => {
+                    if (activeTool !== 'CURSOR') return;
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                    setSelectedId(d.id);
+                    setDragEdit({ kind: 'HLINE', drawing: d });
+                  }}
+                />
+
+                {isActive && (
+                  <>
+                    {/* Drag grip indicator */}
+                    <circle
+                      cx={badgeX - 14}
+                      cy={y}
+                      r={4.5}
+                      fill="#0b0e11"
+                      stroke={d.isAlert ? '#f59e0b' : d.color}
+                      strokeWidth={2}
+                      className="hline-hit-stroke"
+                      onMouseDown={(ev) => {
+                        ev.stopPropagation();
+                        ev.preventDefault();
+                        setSelectedId(d.id);
+                        setDragEdit({ kind: 'HLINE', drawing: d });
+                      }}
+                    />
+
+                    {/* Floating Action Toolbar on the Horizontal Line: Toggle Alert + Delete */}
+                    <g
+                      className="svg-floating-toolbar"
+                      transform={`translate(${badgeX}, ${Math.max(18, y - 22)})`}
+                      onMouseDown={(ev) => ev.stopPropagation()}
+                    >
+                      <rect
+                        x={0}
+                        y={0}
+                        width={142}
+                        height={22}
+                        rx={5}
+                        fill="#1e2329"
+                        stroke="#474d57"
+                      />
+                      <text
+                        x={8}
+                        y={14.5}
+                        fill={d.isAlert ? '#f59e0b' : '#c084fc'}
+                        fontSize={10.5}
+                        style={{ cursor: 'pointer' }}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          onUpdateDrawing({
+                            ...d,
+                            isAlert: !d.isAlert,
+                            alertTriggered: false,
+                            color: !d.isAlert ? '#f59e0b' : '#a855f7',
+                          });
+                        }}
+                      >
+                        {d.isAlert ? '🔔取消预警' : '🔔设为预警'}
+                      </text>
+                      <line x1={76} y1={4} x2={76} y2={18} stroke="#363d47" />
+                      <text
+                        x={84}
+                        y={14.5}
+                        fill="#f6465d"
+                        fontSize={10.5}
+                        fontWeight={600}
+                        style={{ cursor: 'pointer' }}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          onRemoveDrawing(d.id);
+                          if (selectedId === d.id) setSelectedId(null);
+                        }}
+                      >
+                        × 删除线
+                      </text>
+                      <title>{formatPrice(price)} USDT (上下拖动可调整价格，按 Delete 删除)</title>
+                    </g>
+                  </>
+                )}
+              </g>
+            );
+          })}
+
+          {/* 2. Interactive Trendlines (draggable endpoints A & B, body shift, ray extension, delete!) */}
+          {projectedTrendlines.map(({ drawing: d, x1, y1, x2, y2, rayX2, rayY2 }) => {
+            const isActive = selectedId === d.id || hoveredId === d.id;
+            const midX = Math.max(60, Math.min(chartAreaWidth - 140, (x1 + x2) / 2 - 55));
+            const midY = Math.max(20, Math.min(stageSize.height - 46, (y1 + y2) / 2 - 28));
+
+            return (
+              <g
+                key={d.id}
+                className="trendline-group"
+                onMouseEnter={() => setHoveredId(d.id)}
+                onMouseLeave={() => setHoveredId((prev) => (prev === d.id ? null : prev))}
+              >
+                {/* Optional Ray Extension dashed projection */}
+                {d.extendRight && (rayX2 !== x2 || rayY2 !== y2) && (
+                  <line
+                    x1={x2}
+                    y1={y2}
+                    x2={rayX2}
+                    y2={rayY2}
+                    stroke={d.color}
+                    strokeWidth={1.5}
+                    strokeDasharray="5 4"
+                    opacity={0.75}
+                  />
+                )}
+
+                {/* Main visible line */}
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={d.color}
+                  strokeWidth={isActive ? 2.5 : 2}
+                />
+
+                {/* Wide invisible hit stroke for selecting & parallel-dragging the whole trendline */}
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke="transparent"
+                  strokeWidth={14}
+                  className="trendline-hit-stroke"
+                  onMouseDown={(ev) => {
+                    if (activeTool !== 'CURSOR') return;
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                    setSelectedId(d.id);
+                    const el = containerRef.current;
+                    if (!el) return;
+                    const rect = el.getBoundingClientRect();
+                    const pt = pixelToChartPoint(ev.clientX - rect.left, ev.clientY - rect.top);
+                    if (pt && d.points.length >= 2) {
+                      setDragEdit({
+                        kind: 'TREND_BODY',
+                        drawing: d,
+                        startLogical: pt.logical,
+                        startPrice: pt.price,
+                        origPoints: [d.points[0], d.points[1]],
+                      });
+                    }
+                  }}
+                />
+
+                {/* Endpoint 1 Draggable Anchor Handle */}
+                <circle
+                  cx={x1}
+                  cy={y1}
+                  r={isActive ? 6 : 3.5}
+                  fill={isActive ? '#0b0e11' : d.color}
+                  stroke={d.color}
+                  strokeWidth={2.2}
+                  className="trendline-endpoint-handle"
+                  onMouseDown={(ev) => {
+                    if (activeTool !== 'CURSOR') return;
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                    setSelectedId(d.id);
+                    setDragEdit({ kind: 'TREND_PT', drawing: d, pointIndex: 0 });
+                  }}
+                />
+
+                {/* Endpoint 2 Draggable Anchor Handle */}
+                <circle
+                  cx={x2}
+                  cy={y2}
+                  r={isActive ? 6 : 3.5}
+                  fill={isActive ? '#0b0e11' : d.color}
+                  stroke={d.color}
+                  strokeWidth={2.2}
+                  className="trendline-endpoint-handle"
+                  onMouseDown={(ev) => {
+                    if (activeTool !== 'CURSOR') return;
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                    setSelectedId(d.id);
+                    setDragEdit({ kind: 'TREND_PT', drawing: d, pointIndex: 1 });
+                  }}
+                />
+
+                {/* Floating Trendline Action Toolbar: Extend Ray + Delete */}
+                {isActive && (
+                  <g
+                    className="svg-floating-toolbar"
+                    transform={`translate(${midX}, ${midY})`}
+                    onMouseDown={(ev) => ev.stopPropagation()}
+                  >
+                    <rect
+                      x={0}
+                      y={0}
+                      width={136}
+                      height={22}
+                      rx={5}
+                      fill="#1e2329"
+                      stroke="#474d57"
+                    />
+                    <text
+                      x={8}
+                      y={14.5}
+                      fill={d.extendRight ? '#f0b90b' : '#38bdf8'}
+                      fontSize={10.5}
+                      style={{ cursor: 'pointer' }}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        onUpdateDrawing({ ...d, extendRight: !d.extendRight });
+                      }}
+                    >
+                      {d.extendRight ? '↗ 取消延长' : '↗ 向右延长'}
+                    </text>
+                    <line x1={74} y1={4} x2={74} y2={18} stroke="#363d47" />
+                    <text
+                      x={82}
+                      y={14.5}
+                      fill="#f6465d"
+                      fontSize={10.5}
+                      fontWeight={600}
+                      style={{ cursor: 'pointer' }}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        onRemoveDrawing(d.id);
+                        if (selectedId === d.id) setSelectedId(null);
+                      }}
+                    >
+                      × 删除线
+                    </text>
+                  </g>
+                )}
+              </g>
+            );
+          })}
+
+          {/* 3. Live Rubber-band Preview while drawing a new Trendline */}
           {draftStartCoord && cursorCoord && (
             <g>
               <line
@@ -765,20 +1212,38 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                 x2={cursorCoord.x}
                 y2={cursorCoord.y}
                 stroke="#38bdf8"
-                strokeWidth={1.5}
-                strokeDasharray="4 4"
+                strokeWidth={2}
+                strokeDasharray="5 4"
               />
-              <circle cx={draftStartCoord.x} cy={draftStartCoord.y} r={4} fill="#38bdf8" />
+              <circle
+                cx={draftStartCoord.x}
+                cy={draftStartCoord.y}
+                r={5.5}
+                fill="#0b0e11"
+                stroke="#38bdf8"
+                strokeWidth={2}
+              />
+              <circle cx={cursorCoord.x} cy={cursorCoord.y} r={4.5} fill="#38bdf8" />
+              {draftCursorPrice !== null && draftCursorPrice > 0 && (
+                <g transform={`translate(${Math.min(chartAreaWidth - 78, cursorCoord.x + 10)}, ${Math.max(18, cursorCoord.y - 10)})`}>
+                  <rect x={0} y={-12} width={72} height={18} rx={4} fill="#1e2329" stroke="#38bdf8" />
+                  <text x={36} y={1} textAnchor="middle" fill="#eaecef" fontSize={10.5}>
+                    {formatPrice(draftCursorPrice)}
+                  </text>
+                </g>
+              )}
             </g>
           )}
         </svg>
 
         {activeTool !== 'CURSOR' && (
           <div className="drawing-hint-pill">
-            {activeTool === 'HLINE' && '点击图表任意位置放置「水平支撑/阻力线」'}
-            {activeTool === 'ALERT_LINE' && '点击图表放置「价格预警线」（回放触及将自动暂停）'}
+            {activeTool === 'HLINE' && '点击放置「支撑/阻力线」（画完可上下拖动调价或点 × 删除）'}
+            {activeTool === 'ALERT_LINE' && '点击放置「价格预警线」（回放触及自动暂停，可拖动调整）'}
             {activeTool === 'TRENDLINE' &&
-              (draftPoint ? '点击第二个锚点完成「趋势线」绘制' : '点击第一个锚点开始绘制「趋势线」')}
+              (draftPoint
+                ? '移动鼠标寻找第 2 个锚点并点击确认（画完后可随时拖动任意端点）'
+                : '点第 1 个点后拉动找第 2 个点（支持「点一下→拉动→再点」或「按住直接拖拽」）')}
             <button onClick={onResetTool}>取消 (Esc)</button>
           </div>
         )}

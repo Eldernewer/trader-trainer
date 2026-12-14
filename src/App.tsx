@@ -23,10 +23,12 @@ import {
 } from 'lucide-react';
 import { BottomAccountPanel } from './components/BottomAccountPanel';
 import { ChartPane, DrawingToolMode } from './components/ChartPane';
+import { MacroInspectorModal } from './components/MacroInspectorModal';
 import { OrderPanel } from './components/OrderPanel';
 import { SessionLauncher } from './components/SessionLauncher';
 import { SettlementModal } from './components/SettlementModal';
 import { MarketDataset, loadMarketDataset } from './data/binanceService';
+import { MacroAssetId } from './data/macroMarkets';
 import {
   COLOR_SWATCHES,
   DEFAULT_INDICATOR_CONFIG,
@@ -84,6 +86,7 @@ export const App: React.FC = () => {
   const [drawingTool, setDrawingTool] = useState<DrawingToolMode>('CURSOR');
   const [openPopover, setOpenPopover] = useState<'TF' | 'IND' | 'AUTOPAUSE' | null>(null);
   const [showSettlement, setShowSettlement] = useState<boolean>(false);
+  const [inspectedMacroAsset, setInspectedMacroAsset] = useState<MacroAssetId | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ time: number; seq: number } | null>(null);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
 
@@ -892,6 +895,16 @@ export const App: React.FC = () => {
                   prev ? { ...prev, drawings: [...prev.drawings, d] } : prev
                 )
               }
+              onUpdateDrawing={(updated: DrawingItem) =>
+                setActiveSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        drawings: prev.drawings.map((d) => (d.id === updated.id ? updated : d)),
+                      }
+                    : prev
+                )
+              }
               onRemoveDrawing={(id: string) =>
                 setActiveSession((prev) =>
                   prev ? { ...prev, drawings: prev.drawings.filter((d) => d.id !== id) } : prev
@@ -923,6 +936,16 @@ export const App: React.FC = () => {
                 onAddDrawing={(d: DrawingItem) =>
                   setActiveSession((prev) =>
                     prev ? { ...prev, drawings: [...prev.drawings, d] } : prev
+                  )
+                }
+                onUpdateDrawing={(updated: DrawingItem) =>
+                  setActiveSession((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          drawings: prev.drawings.map((d) => (d.id === updated.id ? updated : d)),
+                        }
+                      : prev
                   )
                 }
                 onRemoveDrawing={(id: string) =>
@@ -1025,7 +1048,9 @@ export const App: React.FC = () => {
         <OrderPanel
           session={activeSession}
           markPrice={markPrice}
+          currentClock={effectiveClock}
           disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
+          onInspectMacro={(assetId) => setInspectedMacroAsset(assetId)}
           onChangeMarginMode={(mode: MarginMode) => {
             const res = setSessionMarginMode(activeSession, mode);
             if (res.error) return res.error;
@@ -1063,6 +1088,14 @@ export const App: React.FC = () => {
           }}
         />
       </div>
+
+      {inspectedMacroAsset && (
+        <MacroInspectorModal
+          initialAsset={inspectedMacroAsset}
+          currentClock={effectiveClock}
+          onClose={() => setInspectedMacroAsset(null)}
+        />
+      )}
 
       {showSettlement && (
         <SettlementModal
