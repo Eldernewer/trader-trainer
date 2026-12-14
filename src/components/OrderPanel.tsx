@@ -15,6 +15,7 @@ interface OrderPanelProps {
   session: ReplaySession;
   markPrice: number;
   currentClock: number;
+  widthPx: number;
   newsPopupEnabled: boolean;
   onToggleNewsPopup: () => void;
   disabled: boolean;
@@ -45,6 +46,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   session,
   markPrice,
   currentClock,
+  widthPx,
   newsPopupEnabled,
   onToggleNewsPopup,
   disabled,
@@ -177,7 +179,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
       : 0;
 
   return (
-    <aside className="order-panel">
+    <aside className="order-panel" style={{ width: `${widthPx}px` }}>
       <div className="order-panel-header">
         <div className="margin-mode-switcher">
           <button

@@ -93,6 +93,16 @@ export const App: React.FC = () => {
   const [newsPopupEnabled, setNewsPopupEnabled] = useState<boolean>(true);
   const [activePopupNews, setActivePopupNews] = useState<NewsFlashItem | null>(null);
   const [popupHoverPaused, setPopupHoverPaused] = useState<boolean>(false);
+  const [rightPanelWidth, setRightPanelWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('trader_trainer_sidebar_width'));
+      if (Number.isFinite(saved) && saved >= 270 && saved <= 620) return saved;
+    } catch {
+      // ignore
+    }
+    return 304;
+  });
+  const [isResizingSidebar, setIsResizingSidebar] = useState<boolean>(false);
 
   const sessionRef = useRef<ReplaySession | null>(null);
   sessionRef.current = activeSession;
@@ -116,6 +126,42 @@ export const App: React.FC = () => {
   useEffect(() => {
     void refreshSavedList();
   }, [refreshSavedList]);
+
+  // Drag-resize handler for the left/right workspace splitter
+  useEffect(() => {
+    if (!isResizingSidebar) return;
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (e: MouseEvent) => {
+      const maxAllowed = Math.min(620, Math.floor(window.innerWidth * 0.52));
+      const nextWidth = Math.max(270, Math.min(maxAllowed, window.innerWidth - e.clientX));
+      setRightPanelWidth(nextWidth);
+    };
+
+    const onUp = () => {
+      setIsResizingSidebar(false);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [isResizingSidebar]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('trader_trainer_sidebar_width', String(rightPanelWidth));
+    } catch {
+      // ignore
+    }
+  }, [rightPanelWidth]);
 
   // Auto-persist active session changes to IndexedDB
   useEffect(() => {
@@ -927,7 +973,7 @@ export const App: React.FC = () => {
 
       {/* Toast Notifications */}
       {toasts.length > 0 && (
-        <div className="toast-stack">
+        <div className="toast-stack" style={{ right: `${rightPanelWidth + 16}px` }}>
           {toasts.map((t) => (
             <div key={t.id} className={`toast-item toast-${t.tone}`}>
               {t.text}
@@ -941,6 +987,7 @@ export const App: React.FC = () => {
         <div
           key={activePopupNews.id}
           className={`breaking-news-popup ${activePopupNews.urgent ? 'urgent' : ''}`}
+          style={{ right: `${rightPanelWidth + 16}px` }}
           onMouseEnter={() => setPopupHoverPaused(true)}
           onMouseLeave={() => setPopupHoverPaused(false)}
           onClick={() => {
@@ -1165,10 +1212,23 @@ export const App: React.FC = () => {
           />
         </div>
 
+        <div
+          className={`sidebar-resizer ${isResizingSidebar ? 'dragging' : ''}`}
+          title="左右拖动调节面板宽度（双击恢复默认）"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            setIsResizingSidebar(true);
+          }}
+          onDoubleClick={() => setRightPanelWidth(304)}
+        >
+          <span className="sidebar-resizer-grip" />
+        </div>
+
         <OrderPanel
           session={activeSession}
           markPrice={markPrice}
           currentClock={effectiveClock}
+          widthPx={rightPanelWidth}
           newsPopupEnabled={newsPopupEnabled}
           onToggleNewsPopup={() => {
             setNewsPopupEnabled((prev) => {

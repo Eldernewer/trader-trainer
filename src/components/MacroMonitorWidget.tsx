@@ -55,8 +55,8 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
   onToggleNewsPopup,
   onInspectView,
 }) => {
-  // Update every 5 simulated minutes so DXY / NASDAQ / SPX pulse visibly during playback
-  const clockBucket = Math.floor(currentClock / 300) * 300 || currentClock;
+  // Calm 30-minute cadence so NASDAQ / S&P 500 stay visually steady
+  const clockBucket = Math.floor(currentClock / 1800) * 1800 || currentClock;
 
   const snapshots: MacroSnapshot[] = useMemo(
     () => getAllMacroSnapshots(clockBucket),
@@ -68,46 +68,50 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
     [clockBucket]
   );
 
-  // Track previous macro values to trigger scale-up/scale-down pulse animation on every change
-  const prevValuesRef = useRef<Partial<Record<MacroAssetId, { text: string; num: number }>>>({});
+  // Only pulse FED Rate on actual rate decisions, and DXY on significant moves (>= 0.35% since last anchor).
+  // NASDAQ and S&P 500 remain completely static (no pulse animations).
+  const prevFedTextRef = useRef<string | null>(null);
+  const lastDxyAnchorRef = useRef<number | null>(null);
   const [pulseMap, setPulseMap] = useState<Partial<Record<MacroAssetId, PulseRecord>>>({});
 
   useEffect(() => {
-    const nextUpdates: Partial<Record<MacroAssetId, PulseRecord>> = {};
-    let hasAnyChange = false;
+    const fedSnap = snapshots.find((s) => s.id === 'FED');
+    const dxySnap = snapshots.find((s) => s.id === 'DXY');
+    const nextUpdates: Partial<Record<MacroAssetId, PulseRecord['dir']>> = {};
 
-    for (const item of snapshots) {
-      const num = parseNumeric(item.valueText);
-      const prev = prevValuesRef.current[item.id];
-      if (prev && prev.text !== item.valueText) {
-        hasAnyChange = true;
-        const dir: PulseRecord['dir'] = item.isRate
-          ? 'rate'
-          : num >= prev.num
-            ? 'up'
-            : 'down';
-        nextUpdates[item.id] = {
-          seq: (pulseMap[item.id]?.seq ?? 0) + 1,
-          dir,
-        };
+    if (fedSnap) {
+      if (prevFedTextRef.current !== null && prevFedTextRef.current !== fedSnap.valueText) {
+        nextUpdates.FED = 'rate';
       }
-      prevValuesRef.current[item.id] = { text: item.valueText, num };
+      prevFedTextRef.current = fedSnap.valueText;
     }
 
-    if (hasAnyChange) {
+    if (dxySnap) {
+      const curDxy = parseNumeric(dxySnap.valueText);
+      if (lastDxyAnchorRef.current === null) {
+        lastDxyAnchorRef.current = curDxy;
+      } else if (lastDxyAnchorRef.current > 0) {
+        const movePct = Math.abs((curDxy - lastDxyAnchorRef.current) / lastDxyAnchorRef.current) * 100;
+        if (movePct >= 0.35) {
+          nextUpdates.DXY = curDxy >= lastDxyAnchorRef.current ? 'up' : 'down';
+          lastDxyAnchorRef.current = curDxy;
+        }
+      }
+    }
+
+    if (Object.keys(nextUpdates).length > 0) {
       setPulseMap((prev) => {
         const merged = { ...prev };
-        for (const [k, v] of Object.entries(nextUpdates)) {
+        for (const [k, dir] of Object.entries(nextUpdates)) {
           const id = k as MacroAssetId;
           merged[id] = {
             seq: (prev[id]?.seq ?? 0) + 1,
-            dir: v!.dir,
+            dir: dir!,
           };
         }
         return merged;
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshots]);
 
   return (

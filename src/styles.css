@@ -2814,3 +2814,41 @@ input {
   from { transform: scaleX(1); }
   to { transform: scaleX(0); }
 }
+
+/* ================= RESIZABLE LEFT-RIGHT PANEL SPLITTER ================= */
+.sidebar-resizer {
+  width: 6px;
+  background: var(--bg-primary);
+  border-left: 1px solid var(--border-subtle);
+  cursor: col-resize;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, border-color 0.15s;
+  z-index: 25;
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer.dragging {
+  background: rgba(240, 185, 11, 0.14);
+  border-left-color: var(--accent-gold);
+}
+
+.sidebar-resizer-grip {
+  width: 2px;
+  height: 36px;
+  border-radius: 2px;
+  background: #3b424d;
+  transition: background 0.15s, height 0.15s;
+}
+
+.sidebar-resizer:hover .sidebar-resizer-grip,
+.sidebar-resizer.dragging .sidebar-resizer-grip {
+  background: var(--accent-gold);
+  height: 52px;
+}
+
+.order-panel {
+  border-left: none;
+}
