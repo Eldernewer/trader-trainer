@@ -117,7 +117,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
             <TrendingUp size={20} />
           </div>
           <div>
-            <h1>BTC Replay Trainer</h1>
+            <h1>Trader Trainer</h1>
             <p>基于 1m 历史明细驱动的多周期动态模拟盘与实盘体感训练终端</p>
           </div>
         </div>

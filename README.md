@@ -1,4 +1,4 @@
-# BTC Replay Trainer
+# Trader Trainer
 
 面向图表技术派的动态历史行情回放与实盘体感训练终端（`BTCUSDT` U本位永续合约）。
 
