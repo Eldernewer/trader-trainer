@@ -548,17 +548,17 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     const markers: SeriesMarker<Time>[] = [];
     const minCandleTime = candles[0]?.time ?? 0;
 
-    for (const tr of trades) {
-      if (tr.time > currentClock) continue;
-      const bucket = getBucketTime(Math.max(minCandleTime, tr.time - 1), timeframe);
-      const isBuy = tr.side === 'LONG';
-      const label = tradeActionLabel(tr.action, tr.side);
+    for (const trade of trades) {
+      if (trade.time > currentClock) continue;
+      const bucket = getBucketTime(Math.max(minCandleTime, trade.time - 1), timeframe);
+      const isBuy = trade.side === 'LONG';
+      const label = tradeActionLabel(trade.action, trade.side, lang);
       markers.push({
         time: bucket as UTCTimestamp,
         position: isBuy ? 'belowBar' : 'aboveBar',
-        color: tr.action === 'LIQUIDATION' ? '#f97316' : isBuy ? '#0ecb81' : '#f6465d',
+        color: trade.action === 'LIQUIDATION' ? '#f97316' : isBuy ? '#00d084' : '#f04452',
         shape: isBuy ? 'arrowUp' : 'arrowDown',
-        text: `${label} @${formatPrice(tr.price)}`,
+        text: `${label} @${formatPrice(trade.price)}`,
       });
     }
 
@@ -579,7 +579,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
 
     markers.sort((a, b) => Number(a.time) - Number(b.time));
     candleSeries.setMarkers(markers);
-  }, [trades, macroEvents, calendarEnabled, currentClock, timeframe, candles]);
+  }, [trades, macroEvents, calendarEnabled, currentClock, timeframe, candles, lang]);
 
   // Render Position, TP/SL, Open Limit Orders, and Horizontal Line Drawings as PriceLines
   useEffect(() => {
@@ -599,32 +599,32 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       const isLong = position.side === 'LONG';
       addLine({
         price: position.entryPrice,
-        color: isLong ? '#0ecb81' : '#f6465d',
+        color: isLong ? '#00d084' : '#f04452',
         lineWidth: 2,
         lineStyle: LineStyle.Solid,
         axisLabelVisible: true,
-        title: `${isLong ? '多仓' : '空仓'} ${position.size} BTC`,
+        title: `${isLong ? tr('多仓', 'LONG') : tr('空仓', 'SHORT')} ${position.size} BTC`,
       });
 
       if (position.takeProfit && position.takeProfit > 0) {
         addLine({
           price: position.takeProfit,
-          color: '#10b981',
+          color: '#00d084',
           lineWidth: 1,
           lineStyle: LineStyle.Dashed,
           axisLabelVisible: true,
-          title: `止盈 TP`,
+          title: tr('止盈 TP', 'TP'),
         });
       }
 
       if (position.stopLoss && position.stopLoss > 0) {
         addLine({
           price: position.stopLoss,
-          color: '#ef4444',
+          color: '#f04452',
           lineWidth: 1,
           lineStyle: LineStyle.Dashed,
           axisLabelVisible: true,
-          title: `止损 SL`,
+          title: tr('止损 SL', 'SL'),
         });
       }
 
@@ -635,18 +635,25 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
           lineWidth: 1,
           lineStyle: LineStyle.Dotted,
           axisLabelVisible: true,
-          title: `强平(${position.marginMode === 'CROSS' ? '全仓' : '逐仓'})`,
+          title:
+            lang === 'en'
+              ? `LIQ (${position.marginMode === 'CROSS' ? 'Cross' : 'Iso'})`
+              : `强平(${position.marginMode === 'CROSS' ? '全仓' : '逐仓'})`,
         });
       }
     }
 
     for (const ord of openOrders) {
       const actionText = ord.reduceOnly
-        ? `限价平${ord.side === 'SHORT' ? '多' : '空'}`
-        : `限价${ord.side === 'LONG' ? '买多' : '卖空'}`;
+        ? ord.side === 'SHORT'
+          ? tr('限价平多', 'Limit Close L')
+          : tr('限价平空', 'Limit Close S')
+        : ord.side === 'LONG'
+          ? tr('限价买多', 'Limit Long')
+          : tr('限价卖空', 'Limit Short');
       addLine({
         price: ord.price,
-        color: ord.reduceOnly ? '#f0b90b' : ord.side === 'LONG' ? '#38bdf8' : '#fb7185',
+        color: ord.reduceOnly ? '#e2e8f0' : ord.side === 'LONG' ? '#38bdf8' : '#fb7185',
         lineWidth: 1,
         lineStyle: LineStyle.LargeDashed,
         axisLabelVisible: true,
@@ -663,11 +670,15 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
           lineWidth: isSelected ? 2 : 1,
           lineStyle: d.isAlert ? LineStyle.Dashed : LineStyle.Solid,
           axisLabelVisible: true,
-          title: d.isAlert ? (d.alertTriggered ? '预警(已触发)' : '预警线') : '支撑/阻力',
+          title: d.isAlert
+            ? d.alertTriggered
+              ? tr('预警(已触发)', 'Alert (Hit)')
+              : tr('预警线', 'Alert')
+            : tr('支撑/阻力', 'S/R'),
         });
       }
     }
-  }, [position, openOrders, drawings, selectedId, hoveredId]);
+  }, [position, openOrders, drawings, selectedId, hoveredId, lang, tr]);
 
   // Focus jump when user clicks a historical trade row
   useEffect(() => {
@@ -1043,7 +1054,10 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                       >
                         {tr('× 删除线', '× Delete')}
                       </text>
-                      <title>{formatPrice(price)} USDT (上下拖动可调整价格，按 Delete 删除)</title>
+                      <title>
+                        {formatPrice(price)} USDT (
+                        {tr('上下拖动可调整价格，按 Delete 删除', 'Drag vertically to move, press Delete to remove')})
+                      </title>
                     </g>
                   </>
                 )}

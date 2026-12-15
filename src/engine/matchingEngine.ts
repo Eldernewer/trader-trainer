@@ -17,6 +17,10 @@ export const MAKER_FEE_RATE = 0.0002; // 0.02%
 export const TAKER_FEE_RATE = 0.0005; // 0.05%
 export const MAINT_MARGIN_RATE = 0.004; // 0.4%
 
+function msg(zh: string, en: string): string {
+  return typeof document !== 'undefined' && document.documentElement.lang === 'en' ? en : zh;
+}
+
 function uid(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -142,7 +146,10 @@ export function setSessionMarginMode(
   if (prevSession.position || prevSession.openOrders.length > 0) {
     return {
       session: prevSession,
-      error: '存在持仓或未成交委托时不可切换全仓/逐仓模式，请先平仓或撤单',
+      error: msg(
+        '存在持仓或未成交委托时不可切换全仓/逐仓模式，请先平仓或撤单',
+        'Close positions and cancel open orders before switching margin mode'
+      ),
     };
   }
   const next = structuredClone(prevSession);
@@ -159,18 +166,18 @@ export function validateTpSl(
 ): string | null {
   if (takeProfit !== undefined && takeProfit > 0) {
     if (side === 'LONG' && takeProfit <= refPrice) {
-      return '多单止盈价必须高于开仓/当前价格';
+      return msg('多单止盈价必须高于开仓/当前价格', 'Long TP must be above entry/mark price');
     }
     if (side === 'SHORT' && takeProfit >= refPrice) {
-      return '空单止盈价必须低于开仓/当前价格';
+      return msg('空单止盈价必须低于开仓/当前价格', 'Short TP must be below entry/mark price');
     }
   }
   if (stopLoss !== undefined && stopLoss > 0) {
     if (side === 'LONG' && stopLoss >= refPrice) {
-      return '多单止损价必须低于开仓/当前价格';
+      return msg('多单止损价必须低于开仓/当前价格', 'Long SL must be below entry/mark price');
     }
     if (side === 'SHORT' && stopLoss <= refPrice) {
-      return '空单止损价必须高于开仓/当前价格';
+      return msg('空单止损价必须高于开仓/当前价格', 'Short SL must be above entry/mark price');
     }
   }
   return null;
@@ -197,7 +204,7 @@ export function applyFill(
   const { side, price, leverage, feeRate, time, takeProfit, stopLoss, forcedAction, reduceOnly } = params;
   const remainingSize = Number(params.size.toFixed(6));
   if (remainingSize <= 0 || price <= 0) {
-    return { error: '下单数量或价格无效' };
+    return { error: msg('下单数量或价格无效', 'Invalid order size or price') };
   }
 
   const activeMarginMode: MarginMode = session.marginMode ?? 'ISOLATED';
@@ -206,13 +213,18 @@ export function applyFill(
   // Case 1: No current position
   if (!pos) {
     if (reduceOnly) {
-      return { error: '当前无持仓可平' };
+      return { error: msg('当前无持仓可平', 'No open position to reduce') };
     }
     const marginRequired = (remainingSize * price) / leverage;
     const fee = remainingSize * price * feeRate;
     const avail = computeAvailableBalance(session);
     if (marginRequired + fee > avail + 1e-6) {
-      return { error: '可用保证金不足（需预留开仓手续费）' };
+      return {
+        error: msg(
+          '可用保证金不足（需预留开仓手续费）',
+          'Insufficient available margin (including entry fee)'
+        ),
+      };
     }
 
     session.walletBalance -= fee;
@@ -250,13 +262,18 @@ export function applyFill(
   // Case 2: Same direction -> Add to position
   if (pos.side === side) {
     if (reduceOnly) {
-      return { error: '只减仓委托方向与当前持仓相同，已忽略' };
+      return {
+        error: msg(
+          '只减仓委托方向与当前持仓相同，已忽略',
+          'Reduce-Only order matches current position side'
+        ),
+      };
     }
     const addedMargin = (remainingSize * price) / leverage;
     const fee = remainingSize * price * feeRate;
     const avail = computeAvailableBalance(session);
     if (addedMargin + fee > avail + 1e-6) {
-      return { error: '可用保证金不足，无法加仓' };
+      return { error: msg('可用保证金不足，无法加仓', 'Insufficient available margin to add') };
     }
 
     const totalSize = Number((pos.size + remainingSize).toFixed(6));
@@ -387,12 +404,15 @@ export function placeMarketOrder(
 ): { session: ReplaySession; error?: string } {
   if (params.reduceOnly) {
     if (!prevSession.position) {
-      return { session: prevSession, error: '当前没有持仓可平' };
+      return { session: prevSession, error: msg('当前没有持仓可平', 'No open position to close') };
     }
     if (prevSession.position.side === params.side) {
       return {
         session: prevSession,
-        error: '只减仓方向须与当前持仓相反（多仓请卖空平仓，空仓请买多平仓）',
+        error: msg(
+          '只减仓方向须与当前持仓相反（多仓请卖空平仓，空仓请买多平仓）',
+          'Reduce-Only side must oppose your current position'
+        ),
       };
     }
   } else {
@@ -437,17 +457,26 @@ export function placeLimitOrder(
 ): { session: ReplaySession; error?: string } {
   const { side, price, markPrice, size, leverage, takeProfit, stopLoss, reduceOnly } = params;
   if (price <= 0 || size <= 0) {
-    return { session: prevSession, error: '请输入有效的委托价格和数量' };
+    return {
+      session: prevSession,
+      error: msg('请输入有效的委托价格和数量', 'Enter valid limit price and size'),
+    };
   }
 
   if (reduceOnly) {
     if (!prevSession.position) {
-      return { session: prevSession, error: '当前无持仓，无法提交限价平仓单' };
+      return {
+        session: prevSession,
+        error: msg('当前无持仓，无法提交限价平仓单', 'No open position for limit close'),
+      };
     }
     if (prevSession.position.side === side) {
       return {
         session: prevSession,
-        error: '限价平仓方向须与当前持仓相反（多仓请卖空，空仓请买多）',
+        error: msg(
+          '限价平仓方向须与当前持仓相反（多仓请卖空，空仓请买多）',
+          'Limit close side must oppose your current position'
+        ),
       };
     }
     const pendingClose = getPendingReduceOnlySize(prevSession);
@@ -455,7 +484,10 @@ export function placeLimitOrder(
     if (size > maxClosable + 1e-6) {
       return {
         session: prevSession,
-        error: `超出可平仓数量：当前持仓 ${prevSession.position.size} BTC，已挂平仓单 ${pendingClose} BTC，最多还可挂 ${Math.max(0, maxClosable)} BTC`,
+        error: msg(
+          `超出可平仓数量：当前持仓 ${prevSession.position.size} BTC，已挂平仓单 ${pendingClose} BTC，最多还可挂 ${Math.max(0, maxClosable)} BTC`,
+          `Exceeds closable size: position ${prevSession.position.size} BTC, pending ${pendingClose} BTC, max ${Math.max(0, maxClosable)} BTC`
+        ),
       };
     }
   } else {
@@ -483,7 +515,10 @@ export function placeLimitOrder(
   const reservedMargin = reduceOnly ? 0 : (size * price) / leverage;
   const avail = computeAvailableBalance(next);
   if (reservedMargin > avail + 1e-6) {
-    return { session: prevSession, error: '可用保证金不足，无法挂限价单' };
+    return {
+      session: prevSession,
+      error: msg('可用保证金不足，无法挂限价单', 'Insufficient available margin for limit order'),
+    };
   }
 
   const order: LimitOrder = {
@@ -519,7 +554,7 @@ export function updatePositionTpSl(
   stopLoss?: number
 ): { session: ReplaySession; error?: string } {
   if (!prevSession.position) {
-    return { session: prevSession, error: '当前没有持仓' };
+    return { session: prevSession, error: msg('当前没有持仓', 'No active position') };
   }
   const err = validateTpSl(prevSession.position.side, markPrice, takeProfit, stopLoss);
   if (err) {
@@ -668,7 +703,8 @@ export function processMinuteBar(
       if (hit.kind === 'LIQ' && session.position) {
         const oppSide: OrderSide = session.position.side === 'LONG' ? 'SHORT' : 'LONG';
         const size = session.position.size;
-        const modeLabel = session.position.marginMode === 'CROSS' ? '全仓' : '逐仓';
+        const modeLabel =
+          session.position.marginMode === 'CROSS' ? msg('全仓', 'Cross') : msg('逐仓', 'Isolated');
         applyFill(session, {
           side: oppSide,
           price: hit.price,
@@ -682,7 +718,10 @@ export function processMinuteBar(
         triggers.push({
           type: 'LIQUIDATED',
           time: nextClock,
-          message: `${modeLabel}持仓已触发强平 @ ${hit.price.toFixed(1)} USDT`,
+          message: msg(
+            `${modeLabel}持仓已触发强平 @ ${hit.price.toFixed(1)} USDT`,
+            `${modeLabel} position liquidated @ ${hit.price.toFixed(1)} USDT`
+          ),
           shouldPause: true,
         });
       } else if (hit.kind === 'SL' && session.position) {
@@ -701,7 +740,10 @@ export function processMinuteBar(
         triggers.push({
           type: 'SL_HIT',
           time: nextClock,
-          message: `止损已触发 @ ${hit.price.toFixed(1)} USDT`,
+          message: msg(
+            `止损已触发 @ ${hit.price.toFixed(1)} USDT`,
+            `Stop Loss triggered @ ${hit.price.toFixed(1)} USDT`
+          ),
           shouldPause: autoPause.onTpSl,
         });
       } else if (hit.kind === 'TP' && session.position) {
@@ -720,7 +762,10 @@ export function processMinuteBar(
         triggers.push({
           type: 'TP_HIT',
           time: nextClock,
-          message: `止盈已触发 @ ${hit.price.toFixed(1)} USDT`,
+          message: msg(
+            `止盈已触发 @ ${hit.price.toFixed(1)} USDT`,
+            `Take Profit triggered @ ${hit.price.toFixed(1)} USDT`
+          ),
           shouldPause: autoPause.onTpSl,
         });
       } else if (hit.kind === 'LIMIT' && hit.orderId) {
@@ -740,8 +785,12 @@ export function processMinuteBar(
           });
           if (!res.error) {
             const label = ord.reduceOnly
-              ? `限价平${ord.side === 'SHORT' ? '多' : '空'}成交`
-              : `限价${ord.side === 'LONG' ? '买入/做多' : '卖出/做空'}成交`;
+              ? ord.side === 'SHORT'
+                ? msg('限价平多成交', 'Limit Close Long filled')
+                : msg('限价平空成交', 'Limit Close Short filled')
+              : ord.side === 'LONG'
+                ? msg('限价买入/做多成交', 'Limit Long filled')
+                : msg('限价卖出/做空成交', 'Limit Short filled');
             triggers.push({
               type: 'ORDER_FILLED',
               time: nextClock,
@@ -757,7 +806,10 @@ export function processMinuteBar(
           triggers.push({
             type: 'ALERT_CROSSED',
             time: nextClock,
-            message: `价格触碰预警线 @ ${hit.price.toFixed(1)} USDT`,
+            message: msg(
+              `价格触碰预警线 @ ${hit.price.toFixed(1)} USDT`,
+              `Price alert hit @ ${hit.price.toFixed(1)} USDT`
+            ),
             shouldPause: autoPause.onPriceAlert,
           });
         }
@@ -784,7 +836,10 @@ export function processMinuteBar(
         triggers.push({
           type: 'MACRO_UPCOMING',
           time: nextClock,
-          message: `宏观预警：15分钟内即将公布【${ev.title}】(预期 ${ev.forecast})`,
+          message: msg(
+            `宏观预警：15分钟内即将公布【${ev.title}】(预期 ${ev.forecast})`,
+            `Macro Alert: ${ev.title} in 15m (Forecast ${ev.forecast})`
+          ),
           shouldPause: autoPause.onMacroEvent,
         });
       }
@@ -797,7 +852,10 @@ export function processMinuteBar(
         triggers.push({
           type: 'MACRO_RELEASED',
           time: nextClock,
-          message: `数据公布：【${ev.title}】公布值 ${ev.actual} (预期 ${ev.forecast} / 前值 ${ev.previous})`,
+          message: msg(
+            `数据公布：【${ev.title}】公布值 ${ev.actual} (预期 ${ev.forecast} / 前值 ${ev.previous})`,
+            `Released: ${ev.title} — Actual ${ev.actual} (Est. ${ev.forecast} / Prev. ${ev.previous})`
+          ),
           shouldPause: false,
         });
       }

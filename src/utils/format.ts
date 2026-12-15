@@ -69,21 +69,21 @@ export function tradeActionLabel(
   if (lang === 'en') {
     switch (action) {
       case 'OPEN':
-        return side === 'LONG' ? 'Open Long' : 'Open Short';
+        return side === 'LONG' ? 'Long' : 'Short';
       case 'ADD':
         return side === 'LONG' ? 'Add Long' : 'Add Short';
       case 'PARTIAL_CLOSE':
-        return side === 'LONG' ? 'Reduce Short' : 'Reduce Long';
+        return side === 'LONG' ? 'Trim Short' : 'Trim Long';
       case 'CLOSE':
         return side === 'LONG' ? 'Close Short' : 'Close Long';
       case 'REVERSE':
         return side === 'LONG' ? 'Flip Long' : 'Flip Short';
       case 'TP':
-        return 'Take Profit';
+        return 'TP';
       case 'SL':
-        return 'Stop Loss';
+        return 'SL';
       case 'LIQUIDATION':
-        return 'Liquidated';
+        return 'LIQ';
     }
   }
   switch (action) {

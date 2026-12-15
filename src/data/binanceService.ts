@@ -221,8 +221,15 @@ export async function loadMarketDataset(
   const streamStartSec = Math.min(weekFloor, twoDaysPrior);
   const streamEndDayCeil = Math.ceil(endTimeSec / 86400) * 86400;
 
+  const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en';
+
   try {
-    onProgress?.(8, '正在加载多周期前置历史 K 线 (240+ 根预热数据)...');
+    onProgress?.(
+      8,
+      isEn
+        ? 'Loading multi-timeframe pre-warm bars (240+ candles)...'
+        : '正在加载多周期前置历史 K 线 (240+ 根预热数据)...'
+    );
     const preWarmEntries = await Promise.all(
       ALL_TIMEFRAMES.map(async (tf) => {
         const bars = await fetchPreWarmTimeframe(tf, streamStartSec);
@@ -248,7 +255,12 @@ export async function loadMarketDataset(
         completed++;
       }
       const pct = Math.min(96, Math.round(15 + (completed / days.length) * 80));
-      onProgress?.(pct, `正在同步 Binance 1m 历史明细 (${completed}/${days.length} 天)...`);
+      onProgress?.(
+        pct,
+        isEn
+          ? `Syncing Binance 1m history (${completed}/${days.length} days)...`
+          : `正在同步 Binance 1m 历史明细 (${completed}/${days.length} 天)...`
+      );
     }
 
     const minuteBars = dayChunks
@@ -260,7 +272,7 @@ export async function loadMarketDataset(
       throw new Error('Empty minute bars range');
     }
 
-    onProgress?.(100, '历史行情准备就绪');
+    onProgress?.(100, isEn ? 'Historical data ready' : '历史行情准备就绪');
     const flythroughStartClock = Math.max(streamStartSec + 3600, startTimeSec - 36 * 3600);
 
     return {
@@ -271,7 +283,12 @@ export async function loadMarketDataset(
     };
   } catch (err) {
     console.warn('Falling back to offline historical simulation engine:', err);
-    onProgress?.(100, '网络受限，已切换至本地高拟真历史行情源');
+    onProgress?.(
+      100,
+      isEn
+        ? 'Network limited — switched to local calibrated historical feed'
+        : '网络受限，已切换至本地高拟真历史行情源'
+    );
     return buildSyntheticFallbackDataset(startTimeSec, endTimeSec, streamStartSec);
   }
 }

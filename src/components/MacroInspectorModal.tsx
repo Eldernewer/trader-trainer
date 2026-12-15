@@ -10,11 +10,11 @@ import {
 import { Globe, Info, Radio, X } from 'lucide-react';
 import { calculateEMA } from '../engine/aggregator';
 import {
-  MACRO_ASSETS,
   MacroAssetId,
   getAllMacroSnapshots,
   getFedRateStepSeries,
   getFedStatusAtClock,
+  getMacroAssetMeta,
   getMacroCandlesAtClock,
 } from '../data/macroMarkets';
 import { buildLiveNewsFeed } from '../data/newsWire';
@@ -29,11 +29,11 @@ interface MacroInspectorModalProps {
 }
 
 const LOOKBACK_OPTIONS = [
-  { label: '近 30 天', days: 30 },
-  { label: '近 90 天', days: 90 },
-  { label: '近 180 天', days: 180 },
-  { label: '近 1 年', days: 365 },
-  { label: '近 3 年', days: 1095 },
+  { labelZh: '近 30 天', labelEn: '30D', days: 30 },
+  { labelZh: '近 90 天', labelEn: '90D', days: 90 },
+  { labelZh: '近 180 天', labelEn: '180D', days: 180 },
+  { labelZh: '近 1 年', labelEn: '1Y', days: 365 },
+  { labelZh: '近 3 年', labelEn: '3Y', days: 1095 },
 ];
 
 export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
@@ -41,7 +41,7 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
   currentClock,
   onClose,
 }) => {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const [activeView, setActiveView] = useState<MacroModalViewId>(initialView);
   const [lookbackDays, setLookbackDays] = useState<number>(180);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
@@ -49,18 +49,18 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
 
   const activeAsset: MacroAssetId = activeView === 'NEWS' ? 'NASDAQ' : activeView;
 
-  const snapshots = useMemo(() => getAllMacroSnapshots(currentClock), [currentClock]);
+  const snapshots = useMemo(() => getAllMacroSnapshots(currentClock, lang), [currentClock, lang]);
   const fullNews = useMemo(
-    () => buildLiveNewsFeed(currentClock, 40),
-    [currentClock]
+    () => buildLiveNewsFeed(currentClock, 40, lang),
+    [currentClock, lang]
   );
 
   const meta = useMemo(
-    () => MACRO_ASSETS.find((a) => a.id === activeAsset) ?? MACRO_ASSETS[0],
-    [activeAsset]
+    () => getMacroAssetMeta(activeAsset, lang),
+    [activeAsset, lang]
   );
 
-  const fedDetails = useMemo(() => getFedStatusAtClock(currentClock), [currentClock]);
+  const fedDetails = useMemo(() => getFedStatusAtClock(currentClock, lang), [currentClock, lang]);
 
   const periodSummary = useMemo(() => {
     if (activeAsset === 'FED') {
@@ -283,7 +283,7 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
                   <div key={nw.id} className={`timeline-news-item ${nw.urgent ? 'urgent' : ''}`}>
                     <div className="timeline-news-meta">
                       <span className="timeline-time">{formatUTC(nw.time)}</span>
-                      <span className={`news-tag tag-${nw.tag.replace('/', '_')}`}>{nw.tag}</span>
+                      <span className={`news-tag tag-${nw.tagKey}`}>{nw.tag}</span>
                       <strong className="timeline-headline">{nw.title}</strong>
                       {nw.urgent && <span className="urgent-pill">{tr('重磅', 'URGENT')}</span>}
                     </div>
@@ -326,7 +326,7 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
                     className={lookbackDays === opt.days ? 'active' : ''}
                     onClick={() => setLookbackDays(opt.days)}
                   >
-                    {opt.label}
+                    {lang === 'en' ? opt.labelEn : opt.labelZh}
                   </button>
                 ))}
               </div>

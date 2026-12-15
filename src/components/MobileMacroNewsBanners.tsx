@@ -31,17 +31,17 @@ export const MobileMacroNewsBanners: React.FC<MobileMacroNewsBannersProps> = ({
   currentClock,
   onInspectView,
 }) => {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const clockBucket = Math.floor(currentClock / 1800) * 1800 || currentClock;
 
   const snapshots: MacroSnapshot[] = useMemo(
-    () => getAllMacroSnapshots(clockBucket),
-    [clockBucket]
+    () => getAllMacroSnapshots(clockBucket, lang),
+    [clockBucket, lang]
   );
 
   const newsItems: NewsFlashItem[] = useMemo(
-    () => buildLiveNewsFeed(clockBucket, 8),
-    [clockBucket]
+    () => buildLiveNewsFeed(clockBucket, 8, lang),
+    [clockBucket, lang]
   );
 
   // Preserve exact same calm rule: only pulse FED rate changes and >= 0.35% DXY moves; NASDAQ & SPX stay static
@@ -159,7 +159,7 @@ export const MobileMacroNewsBanners: React.FC<MobileMacroNewsBannersProps> = ({
                       className={`mobile-news-chunk ${nw.urgent ? 'urgent' : ''}`}
                     >
                       <span className="mn-time">{formatHmUTC(nw.time)}</span>
-                      <span className={`news-tag tag-${nw.tag.replace('/', '_')}`}>
+                      <span className={`news-tag tag-${nw.tagKey}`}>
                         {nw.tag}
                       </span>
                       <span className="mn-title">{nw.title}</span>

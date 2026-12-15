@@ -8,6 +8,7 @@ export interface FomcRateDecision {
   rangeLabel: string; // e.g. "5.25% - 5.50%"
   changeLabel: string; // e.g. "+25bp" / "-50bp"
   note: string;
+  noteEn?: string;
 }
 
 export interface MacroSnapshot {
@@ -25,9 +26,11 @@ export interface MacroAssetMeta {
   id: MacroAssetId;
   code: string;
   name: string;
+  nameEn: string;
   unit: string;
   decimals: number;
   description: string;
+  descriptionEn: string;
 }
 
 export const MACRO_ASSETS: MacroAssetMeta[] = [
@@ -35,35 +38,58 @@ export const MACRO_ASSETS: MacroAssetMeta[] = [
     id: 'FED',
     code: 'FED RATE',
     name: '美联储基准利率',
+    nameEn: 'Fed Funds Rate',
     unit: '%',
     decimals: 2,
     description: '联邦基金目标利率上限。利率升降直接决定全球美元资金成本与风险资产流动性水位。',
+    descriptionEn: 'Upper bound of the FOMC Federal Funds target range — the primary benchmark for global USD funding cost and risk-asset liquidity.',
   },
   {
     id: 'DXY',
     code: 'DXY',
     name: '美元指数',
+    nameEn: 'US Dollar Index',
     unit: '',
     decimals: 2,
     description: '衡量美元对一篮子主要货币强弱。DXY 急升通常伴随全球风险资产承压，走弱则利好流动性。',
+    descriptionEn: 'Tracks USD strength against a basket of major fiat currencies. Sharp DXY spikes tighten financial conditions; declines support risk assets.',
   },
   {
     id: 'NASDAQ',
     code: 'NASDAQ',
     name: '纳斯达克指数',
+    nameEn: 'Nasdaq Composite',
     unit: '',
     decimals: 1,
     description: '美国科技成长股核心风向标，历史上在宏观周期与机构风险偏好上与 BTC 具有显著联动性。',
+    descriptionEn: 'Core barometer for US tech and growth equities, historically showing strong macro regime correlation with BTC risk appetite.',
   },
   {
     id: 'SPX',
     code: 'S&P 500',
     name: '标普 500 指数',
+    nameEn: 'S&P 500 Index',
     unit: '',
     decimals: 1,
     description: '美股大盘核心基准指数，反映全球机构整体风险偏好（Risk-On / Risk-Off）与宏观经济预期。',
+    descriptionEn: 'Broad US large-cap equity benchmark reflecting institutional Risk-On / Risk-Off positioning and macro growth expectations.',
   },
 ];
+
+export function getMacroAssetMeta(
+  id: MacroAssetId,
+  lang: 'zh' | 'en' = 'zh'
+): MacroAssetMeta {
+  const raw = MACRO_ASSETS.find((m) => m.id === id) ?? MACRO_ASSETS[0];
+  if (lang === 'en') {
+    return {
+      ...raw,
+      name: raw.nameEn,
+      description: raw.descriptionEn,
+    };
+  }
+  return raw;
+}
 
 function dUtc(dateStr: string, hour = 0, min = 0): number {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -74,32 +100,32 @@ function dUtc(dateStr: string, hour = 0, min = 0): number {
  * Exact historical FOMC Federal Funds Target Rate decisions (2017 - 2026).
  */
 export const FOMC_RATE_HISTORY: FomcRateDecision[] = [
-  { time: dUtc('2017-12-13', 19), upperRate: 1.50, rangeLabel: '1.25%-1.50%', changeLabel: '+25bp', note: '温和加息周期' },
-  { time: dUtc('2018-03-21', 18), upperRate: 1.75, rangeLabel: '1.50%-1.75%', changeLabel: '+25bp', note: '美联储常规加息' },
-  { time: dUtc('2018-06-13', 18), upperRate: 2.00, rangeLabel: '1.75%-2.00%', changeLabel: '+25bp', note: '美联储常规加息' },
-  { time: dUtc('2018-09-26', 18), upperRate: 2.25, rangeLabel: '2.00%-2.25%', changeLabel: '+25bp', note: '美联储常规加息' },
-  { time: dUtc('2018-12-19', 19), upperRate: 2.50, rangeLabel: '2.25%-2.50%', changeLabel: '+25bp', note: '2018轮加息顶点' },
-  { time: dUtc('2019-07-31', 18), upperRate: 2.25, rangeLabel: '2.00%-2.25%', changeLabel: '-25bp', note: '预防式降息开启' },
-  { time: dUtc('2019-09-18', 18), upperRate: 2.00, rangeLabel: '1.75%-2.00%', changeLabel: '-25bp', note: '预防式降息' },
-  { time: dUtc('2019-10-30', 18), upperRate: 1.75, rangeLabel: '1.50%-1.75%', changeLabel: '-25bp', note: '年内第三次降息' },
-  { time: dUtc('2020-03-03', 15), upperRate: 1.25, rangeLabel: '1.00%-1.25%', changeLabel: '-50bp', note: '疫情冲击紧急降息' },
-  { time: dUtc('2020-03-15', 21), upperRate: 0.25, rangeLabel: '0.00%-0.25%', changeLabel: '-100bp', note: '紧急降至零利率并重启QE' },
-  { time: dUtc('2022-03-16', 18), upperRate: 0.50, rangeLabel: '0.25%-0.50%', changeLabel: '+25bp', note: '抗通胀加息周期启动' },
-  { time: dUtc('2022-05-04', 18), upperRate: 1.00, rangeLabel: '0.75%-1.00%', changeLabel: '+50bp', note: '加速收紧流动性' },
-  { time: dUtc('2022-06-15', 18), upperRate: 1.75, rangeLabel: '1.50%-1.75%', changeLabel: '+75bp', note: '1994年以来首次单次75bp' },
-  { time: dUtc('2022-07-27', 18), upperRate: 2.50, rangeLabel: '2.25%-2.50%', changeLabel: '+75bp', note: '连续第二次加息75bp' },
-  { time: dUtc('2022-09-21', 18), upperRate: 3.25, rangeLabel: '3.00%-3.25%', changeLabel: '+75bp', note: '连续第三次加息75bp' },
-  { time: dUtc('2022-11-02', 18), upperRate: 4.00, rangeLabel: '3.75%-4.00%', changeLabel: '+75bp', note: '连续第四次加息75bp' },
-  { time: dUtc('2022-12-14', 19), upperRate: 4.50, rangeLabel: '4.25%-4.50%', changeLabel: '+50bp', note: '加息步伐放缓至50bp' },
-  { time: dUtc('2023-02-01', 19), upperRate: 4.75, rangeLabel: '4.50%-4.75%', changeLabel: '+25bp', note: '常规加息25bp' },
-  { time: dUtc('2023-03-22', 18), upperRate: 5.00, rangeLabel: '4.75%-5.00%', changeLabel: '+25bp', note: '硅谷银行风波后温和加息' },
-  { time: dUtc('2023-05-03', 18), upperRate: 5.25, rangeLabel: '5.00%-5.25%', changeLabel: '+25bp', note: '接近限制性利率峰值' },
-  { time: dUtc('2023-07-26', 18), upperRate: 5.50, rangeLabel: '5.25%-5.50%', changeLabel: '+25bp', note: '本轮加息周期最高点' },
-  { time: dUtc('2024-09-18', 18), upperRate: 5.00, rangeLabel: '4.75%-5.00%', changeLabel: '-50bp', note: '开启降息周期 (首降50bp)' },
-  { time: dUtc('2024-11-07', 19), upperRate: 4.75, rangeLabel: '4.50%-4.75%', changeLabel: '-25bp', note: '连续降息25bp' },
-  { time: dUtc('2024-12-18', 19), upperRate: 4.50, rangeLabel: '4.25%-4.50%', changeLabel: '-25bp', note: '年末降息25bp' },
-  { time: dUtc('2025-09-17', 18), upperRate: 4.25, rangeLabel: '4.00%-4.25%', changeLabel: '-25bp', note: '延续宽松调整' },
-  { time: dUtc('2025-10-29', 18), upperRate: 4.00, rangeLabel: '3.75%-4.00%', changeLabel: '-25bp', note: '渐进式降息' },
+  { time: dUtc('2017-12-13', 19), upperRate: 1.50, rangeLabel: '1.25%-1.50%', changeLabel: '+25bp', note: '温和加息周期', noteEn: 'Gradual tightening cycle' },
+  { time: dUtc('2018-03-21', 18), upperRate: 1.75, rangeLabel: '1.50%-1.75%', changeLabel: '+25bp', note: '美联储常规加息', noteEn: 'Standard 25bp hike' },
+  { time: dUtc('2018-06-13', 18), upperRate: 2.00, rangeLabel: '1.75%-2.00%', changeLabel: '+25bp', note: '美联储常规加息', noteEn: 'Standard 25bp hike' },
+  { time: dUtc('2018-09-26', 18), upperRate: 2.25, rangeLabel: '2.00%-2.25%', changeLabel: '+25bp', note: '美联储常规加息', noteEn: 'Standard 25bp hike' },
+  { time: dUtc('2018-12-19', 19), upperRate: 2.50, rangeLabel: '2.25%-2.50%', changeLabel: '+25bp', note: '2018轮加息顶点', noteEn: '2018 tightening cycle peak' },
+  { time: dUtc('2019-07-31', 18), upperRate: 2.25, rangeLabel: '2.00%-2.25%', changeLabel: '-25bp', note: '预防式降息开启', noteEn: 'Mid-cycle insurance cut begins' },
+  { time: dUtc('2019-09-18', 18), upperRate: 2.00, rangeLabel: '1.75%-2.00%', changeLabel: '-25bp', note: '预防式降息', noteEn: 'Insurance rate cut' },
+  { time: dUtc('2019-10-30', 18), upperRate: 1.75, rangeLabel: '1.50%-1.75%', changeLabel: '-25bp', note: '年内第三次降息', noteEn: 'Third cut of 2019' },
+  { time: dUtc('2020-03-03', 15), upperRate: 1.25, rangeLabel: '1.00%-1.25%', changeLabel: '-50bp', note: '疫情冲击紧急降息', noteEn: 'Emergency COVID shock cut' },
+  { time: dUtc('2020-03-15', 21), upperRate: 0.25, rangeLabel: '0.00%-0.25%', changeLabel: '-100bp', note: '紧急降至零利率并重启QE', noteEn: 'Emergency cut to zero + QE restart' },
+  { time: dUtc('2022-03-16', 18), upperRate: 0.50, rangeLabel: '0.25%-0.50%', changeLabel: '+25bp', note: '抗通胀加息周期启动', noteEn: 'Inflation-fighting hike cycle begins' },
+  { time: dUtc('2022-05-04', 18), upperRate: 1.00, rangeLabel: '0.75%-1.00%', changeLabel: '+50bp', note: '加速收紧流动性', noteEn: 'Accelerated 50bp tightening' },
+  { time: dUtc('2022-06-15', 18), upperRate: 1.75, rangeLabel: '1.50%-1.75%', changeLabel: '+75bp', note: '1994年以来首次单次75bp', noteEn: 'First 75bp hike since 1994' },
+  { time: dUtc('2022-07-27', 18), upperRate: 2.50, rangeLabel: '2.25%-2.50%', changeLabel: '+75bp', note: '连续第二次加息75bp', noteEn: '2nd consecutive 75bp hike' },
+  { time: dUtc('2022-09-21', 18), upperRate: 3.25, rangeLabel: '3.00%-3.25%', changeLabel: '+75bp', note: '连续第三次加息75bp', noteEn: '3rd consecutive 75bp hike' },
+  { time: dUtc('2022-11-02', 18), upperRate: 4.00, rangeLabel: '3.75%-4.00%', changeLabel: '+75bp', note: '连续第四次加息75bp', noteEn: '4th consecutive 75bp hike' },
+  { time: dUtc('2022-12-14', 19), upperRate: 4.50, rangeLabel: '4.25%-4.50%', changeLabel: '+50bp', note: '加息步伐放缓至50bp', noteEn: 'Step-down to 50bp pace' },
+  { time: dUtc('2023-02-01', 19), upperRate: 4.75, rangeLabel: '4.50%-4.75%', changeLabel: '+25bp', note: '常规加息25bp', noteEn: 'Standard 25bp hike' },
+  { time: dUtc('2023-03-22', 18), upperRate: 5.00, rangeLabel: '4.75%-5.00%', changeLabel: '+25bp', note: '硅谷银行风波后温和加息', noteEn: 'Measured 25bp hike post-SVB' },
+  { time: dUtc('2023-05-03', 18), upperRate: 5.25, rangeLabel: '5.00%-5.25%', changeLabel: '+25bp', note: '接近限制性利率峰值', noteEn: 'Approaching terminal rate' },
+  { time: dUtc('2023-07-26', 18), upperRate: 5.50, rangeLabel: '5.25%-5.50%', changeLabel: '+25bp', note: '本轮加息周期最高点', noteEn: 'Cycle terminal rate peak' },
+  { time: dUtc('2024-09-18', 18), upperRate: 5.00, rangeLabel: '4.75%-5.00%', changeLabel: '-50bp', note: '开启降息周期 (首降50bp)', noteEn: 'Easing cycle starts with 50bp cut' },
+  { time: dUtc('2024-11-07', 19), upperRate: 4.75, rangeLabel: '4.50%-4.75%', changeLabel: '-25bp', note: '连续降息25bp', noteEn: 'Follow-up 25bp cut' },
+  { time: dUtc('2024-12-18', 19), upperRate: 4.50, rangeLabel: '4.25%-4.50%', changeLabel: '-25bp', note: '年末降息25bp', noteEn: 'Year-end 25bp cut' },
+  { time: dUtc('2025-09-17', 18), upperRate: 4.25, rangeLabel: '4.00%-4.25%', changeLabel: '-25bp', note: '延续宽松调整', noteEn: 'Resumed 25bp easing' },
+  { time: dUtc('2025-10-29', 18), upperRate: 4.00, rangeLabel: '3.75%-4.00%', changeLabel: '-25bp', note: '渐进式降息', noteEn: 'Gradual 25bp cut' },
 ];
 
 /**
@@ -310,12 +336,23 @@ function buildDailyCache(): DailyTriple[] {
   return out;
 }
 
-export function getFedStatusAtClock(currentClock: number): {
+export function getFedStatusAtClock(
+  currentClock: number,
+  lang: 'zh' | 'en' = 'zh'
+): {
   current: FomcRateDecision;
   history: FomcRateDecision[];
 } {
-  const past = FOMC_RATE_HISTORY.filter((r) => r.time <= currentClock);
-  const current = past.length > 0 ? past[past.length - 1] : FOMC_RATE_HISTORY[0];
+  const past = FOMC_RATE_HISTORY.filter((r) => r.time <= currentClock).map((r) =>
+    lang === 'en' ? { ...r, note: r.noteEn ?? r.note } : r
+  );
+  const fallback = FOMC_RATE_HISTORY[0];
+  const current =
+    past.length > 0
+      ? past[past.length - 1]
+      : lang === 'en'
+        ? { ...fallback, note: fallback.noteEn ?? fallback.note }
+        : fallback;
   return { current, history: past };
 }
 
@@ -388,8 +425,11 @@ export function getFedRateStepSeries(
   return pts;
 }
 
-export function getAllMacroSnapshots(currentClock: number): MacroSnapshot[] {
-  const { current: fed } = getFedStatusAtClock(currentClock);
+export function getAllMacroSnapshots(
+  currentClock: number,
+  lang: 'zh' | 'en' = 'zh'
+): MacroSnapshot[] {
+  const { current: fed } = getFedStatusAtClock(currentClock, lang);
   const fedSpark = getFedRateStepSeries(currentClock, 60).map((p) => p.value);
 
   const buildIndexSnap = (
@@ -419,16 +459,16 @@ export function getAllMacroSnapshots(currentClock: number): MacroSnapshot[] {
   return [
     {
       id: 'FED',
-      code: 'FED 利率',
-      name: '美联储基准利率',
+      code: lang === 'en' ? 'FED RATE' : 'FED 利率',
+      name: lang === 'en' ? 'Fed Funds Rate' : '美联储基准利率',
       valueText: `${fed.upperRate.toFixed(2)}%`,
       subText: `${fed.rangeLabel} (${fed.changeLabel})`,
       changePct: 0,
       isRate: true,
       sparkline: fedSpark,
     },
-    buildIndexSnap('DXY', 'DXY', '美元指数', 2),
-    buildIndexSnap('NASDAQ', 'NASDAQ', '纳斯达克指数', 1),
-    buildIndexSnap('SPX', 'S&P 500', '标普 500 指数', 1),
+    buildIndexSnap('DXY', 'DXY', lang === 'en' ? 'US Dollar Index' : '美元指数', 2),
+    buildIndexSnap('NASDAQ', 'NASDAQ', lang === 'en' ? 'Nasdaq Composite' : '纳斯达克指数', 1),
+    buildIndexSnap('SPX', 'S&P 500', lang === 'en' ? 'S&P 500 Index' : '标普 500 指数', 1),
   ];
 }

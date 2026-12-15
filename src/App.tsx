@@ -76,7 +76,7 @@ interface ToastNotice {
 }
 
 export const App: React.FC = () => {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const [savedSessions, setSavedSessions] = useState<ReplaySession[]>([]);
   const [activeSession, setActiveSession] = useState<ReplaySession | null>(null);
   const [dataset, setDataset] = useState<MarketDataset | null>(null);
@@ -203,7 +203,7 @@ export const App: React.FC = () => {
   const newsClockBucket = activeSession ? Math.floor(activeSession.currentClock / 300) * 300 : 0;
   useEffect(() => {
     if (!activeSession || warmupClock !== null || showCalendarPrompt || showStartGuide) return;
-    const feed = buildLiveNewsFeed(activeSession.currentClock, 20);
+    const feed = buildLiveNewsFeed(activeSession.currentClock, 20, lang);
 
     if (newsSeededSessionRef.current !== activeSession.id) {
       newsSeededSessionRef.current = activeSession.id;
@@ -235,7 +235,7 @@ export const App: React.FC = () => {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSession?.id, newsClockBucket, warmupClock, showCalendarPrompt, showStartGuide, newsPopupEnabled]);
+  }, [activeSession?.id, newsClockBucket, warmupClock, showCalendarPrompt, showStartGuide, newsPopupEnabled, lang]);
 
   // Trigger onboarding guide once BOTH calendar prompt is dismissed AND warmup fly-through finishes
   useEffect(() => {
@@ -281,8 +281,8 @@ export const App: React.FC = () => {
 
   const macroEvents = useMemo(() => {
     if (!activeSession) return [];
-    return getMacroEventsForRange(activeSession.startTime, activeSession.endTime);
-  }, [activeSession?.startTime, activeSession?.endTime]);
+    return getMacroEventsForRange(activeSession.startTime, activeSession.endTime, lang);
+  }, [activeSession?.startTime, activeSession?.endTime, lang]);
 
   const effectiveClock = warmupClock ?? activeSession?.currentClock ?? 0;
 
@@ -312,7 +312,13 @@ export const App: React.FC = () => {
       const nextClock = Math.floor((fromClock + (toClock - fromClock) * eased) / 60) * 60;
       if (ratio >= 1) {
         setWarmupClock(null);
-        pushToast('前序走势热身完毕，已停在模拟起点（按空格键开始回放）', 'success');
+        pushToast(
+          tr(
+            '前序走势热身完毕，已停在模拟起点（按空格键开始回放）',
+            'Warmup complete — paused at session start (press Space to play)'
+          ),
+          'success'
+        );
       } else {
         setWarmupClock(nextClock);
         rafId = requestAnimationFrame(frame);
@@ -337,7 +343,7 @@ export const App: React.FC = () => {
 
     setIsLoading(true);
     setLoadingPct(5);
-    setLoadingMsg('正在初始化历史回放区间...');
+    setLoadingMsg(tr('正在初始化历史回放区间...', 'Initializing historical replay window...'));
 
     const ds = await loadMarketDataset(startSec, endSec, (pct, msg) => {
       setLoadingPct(pct);
@@ -407,7 +413,7 @@ export const App: React.FC = () => {
   const handleResumeSession = async (saved: ReplaySession) => {
     setIsLoading(true);
     setLoadingPct(10);
-    setLoadingMsg('正在恢复历史行情缓存...');
+    setLoadingMsg(tr('正在恢复历史行情缓存...', 'Restoring cached market data...'));
     const ds = await loadMarketDataset(saved.startTime, saved.endTime, (pct, msg) => {
       setLoadingPct(pct);
       setLoadingMsg(msg);
@@ -898,7 +904,7 @@ export const App: React.FC = () => {
                           list[idx] = { ...ma, period: p };
                           updateIndicators({ ...activeSession.indicators, maList: list });
                         }}
-                        title="自定义均线周期"
+                        title={tr('自定义均线周期', 'Custom MA period')}
                       />
 
                       <input
@@ -909,13 +915,13 @@ export const App: React.FC = () => {
                           list[idx] = { ...ma, color: e.target.value };
                           updateIndicators({ ...activeSession.indicators, maList: list });
                         }}
-                        title="自定义均线颜色"
+                        title={tr('自定义均线颜色', 'Custom MA color')}
                       />
 
                       <button
                         type="button"
                         className="remove-ma-row-btn"
-                        title="删除该均线"
+                        title={tr('删除该均线', 'Remove MA')}
                         onClick={() => {
                           const list = activeSession.indicators.maList.filter(
                             (item) => item.id !== ma.id
@@ -1089,7 +1095,7 @@ export const App: React.FC = () => {
             <div className="breaking-popup-badges">
               <span className="live-pulse-dot" />
               <span className="breaking-label">{tr('突发快讯', 'BREAKING')}</span>
-              <span className={`news-tag tag-${activePopupNews.tag.replace('/', '_')}`}>
+              <span className={`news-tag tag-${activePopupNews.tagKey}`}>
                 {activePopupNews.tag}
               </span>
               <span className="breaking-time">{formatUTC(activePopupNews.time)}</span>
@@ -1253,11 +1259,17 @@ export const App: React.FC = () => {
                 });
                 if (!res.error) {
                   setActiveSession(res.session);
-                  pushToast(`已市价平仓 ${pct}% (${sizeToClose} BTC @ ${formatPrice(markPrice)})`, 'info');
+                  pushToast(
+                    tr(
+                      `已市价平仓 ${pct}% (${sizeToClose} BTC @ ${formatPrice(markPrice)})`,
+                      `Market closed ${pct}% (${sizeToClose} BTC @ ${formatPrice(markPrice)})`
+                    ),
+                    'info'
+                  );
                 }
               }}
               onPlaceLimitClose={(price: number, size: number) => {
-                if (!activeSession.position) return '当前没有持仓';
+                if (!activeSession.position) return tr('当前没有持仓', 'No open position');
                 const opp: OrderSide = activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
                 const res = placeLimitOrder(activeSession, {
                   side: opp,
@@ -1270,7 +1282,10 @@ export const App: React.FC = () => {
                 if (res.error) return res.error;
                 setActiveSession(res.session);
                 pushToast(
-                  `已挂限价平仓单: ${opp === 'SHORT' ? '卖出平多' : '买入平空'} ${size} BTC @ ${formatPrice(price)}`,
+                  tr(
+                    `已挂限价平仓单: ${opp === 'SHORT' ? '卖出平多' : '买入平空'} ${size} BTC @ ${formatPrice(price)}`,
+                    `Limit Close ${opp === 'SHORT' ? 'Long' : 'Short'}: ${size} BTC @ ${formatPrice(price)}`
+                  ),
                   'success'
                 );
                 return undefined;
@@ -1279,16 +1294,16 @@ export const App: React.FC = () => {
                 const res = updatePositionTpSl(activeSession, markPrice, tp, sl);
                 if (res.error) return res.error;
                 setActiveSession(res.session);
-                pushToast('持仓止盈/止损已更新', 'success');
+                pushToast(tr('持仓止盈/止损已更新', 'Position TP/SL updated'), 'success');
                 return undefined;
               }}
               onCancelOrder={(orderId: string) => {
                 setActiveSession(cancelLimitOrder(activeSession, orderId));
-                pushToast('限价委托已撤销', 'info');
+                pushToast(tr('限价委托已撤销', 'Limit order cancelled'), 'info');
               }}
               onCancelAllOrders={() => {
                 setActiveSession({ ...activeSession, openOrders: [], updatedAt: Date.now() });
-                pushToast('已撤销全部未成交委托', 'info');
+                pushToast(tr('已撤销全部未成交委托', 'All open orders cancelled'), 'info');
               }}
               onFocusTradeTime={(time: number) =>
                 setFocusRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
@@ -1321,7 +1336,7 @@ export const App: React.FC = () => {
         {!isMobile && (
           <div
             className={`sidebar-resizer ${isResizingSidebar ? 'dragging' : ''}`}
-            title="左右拖动调节面板宽度（双击恢复默认）"
+            title={tr('左右拖动调节面板宽度（双击恢复默认）', 'Drag to resize sidebar (double-click to reset)')}
             onMouseDown={(e) => {
               e.preventDefault();
               setIsResizingSidebar(true);
@@ -1354,7 +1369,13 @@ export const App: React.FC = () => {
               const res = setSessionMarginMode(activeSession, mode);
               if (res.error) return res.error;
               setActiveSession(res.session);
-              pushToast(`已切换为${mode === 'CROSS' ? '全仓 (Cross)' : '逐仓 (Isolated)'}保证金模式`, 'info');
+              pushToast(
+                tr(
+                  `已切换为${mode === 'CROSS' ? '全仓 (Cross)' : '逐仓 (Isolated)'}保证金模式`,
+                  `Switched to ${mode === 'CROSS' ? 'Cross' : 'Isolated'} Margin`
+                ),
+                'info'
+              );
               return undefined;
             }}
             onSubmitMarket={(params) => {
@@ -1362,7 +1383,10 @@ export const App: React.FC = () => {
               if (res.error) return res.error;
               setActiveSession(res.session);
               pushToast(
-                `市价${params.side === 'LONG' ? '买入/做多' : '卖出/做空'} ${params.size} BTC @ ${formatPrice(markPrice)}`,
+                tr(
+                  `市价${params.side === 'LONG' ? '买入/做多' : '卖出/做空'} ${params.size} BTC @ ${formatPrice(markPrice)}`,
+                  `Market ${params.side === 'LONG' ? 'Long' : 'Short'} ${params.size} BTC @ ${formatPrice(markPrice)}`
+                ),
                 'success'
               );
               return undefined;
@@ -1372,15 +1396,26 @@ export const App: React.FC = () => {
               if (res.error) return res.error;
               setActiveSession(res.session);
               pushToast(
-                `已提交限价委托: ${
-                  params.reduceOnly
-                    ? params.side === 'SHORT'
-                      ? '卖出平多'
-                      : '买入平空'
-                    : params.side === 'LONG'
-                      ? '买多'
-                      : '卖空'
-                } ${params.size} BTC @ ${formatPrice(params.price)}`,
+                tr(
+                  `已提交限价委托: ${
+                    params.reduceOnly
+                      ? params.side === 'SHORT'
+                        ? '卖出平多'
+                        : '买入平空'
+                      : params.side === 'LONG'
+                        ? '买多'
+                        : '卖空'
+                  } ${params.size} BTC @ ${formatPrice(params.price)}`,
+                  `Limit ${
+                    params.reduceOnly
+                      ? params.side === 'SHORT'
+                        ? 'Close Long'
+                        : 'Close Short'
+                      : params.side === 'LONG'
+                        ? 'Long'
+                        : 'Short'
+                  } placed: ${params.size} BTC @ ${formatPrice(params.price)}`
+                ),
                 'info'
               );
               return undefined;
@@ -1480,7 +1515,7 @@ export const App: React.FC = () => {
                     type="button"
                     className="icon-close-btn"
                     onClick={() => setMobileSheet('NONE')}
-                    aria-label="关闭面板"
+                    aria-label={tr('关闭面板', 'Close panel')}
                   >
                     <X size={17} />
                   </button>
@@ -1506,7 +1541,10 @@ export const App: React.FC = () => {
                         if (res.error) return res.error;
                         setActiveSession(res.session);
                         pushToast(
-                          `已切换为${mode === 'CROSS' ? '全仓 (Cross)' : '逐仓 (Isolated)'}保证金模式`,
+                          tr(
+                            `已切换为${mode === 'CROSS' ? '全仓 (Cross)' : '逐仓 (Isolated)'}保证金模式`,
+                            `Switched to ${mode === 'CROSS' ? 'Cross' : 'Isolated'} Margin`
+                          ),
                           'info'
                         );
                         return undefined;
@@ -1517,7 +1555,10 @@ export const App: React.FC = () => {
                         setActiveSession(res.session);
                         setMobileSheet('NONE');
                         pushToast(
-                          `市价${params.side === 'LONG' ? '买入/做多' : '卖出/做空'} ${params.size} BTC @ ${formatPrice(markPrice)}`,
+                          tr(
+                            `市价${params.side === 'LONG' ? '买入/做多' : '卖出/做空'} ${params.size} BTC @ ${formatPrice(markPrice)}`,
+                            `Market ${params.side === 'LONG' ? 'Long' : 'Short'} ${params.size} BTC @ ${formatPrice(markPrice)}`
+                          ),
                           'success'
                         );
                         return undefined;
@@ -1528,15 +1569,26 @@ export const App: React.FC = () => {
                         setActiveSession(res.session);
                         setMobileSheet('NONE');
                         pushToast(
-                          `已提交限价委托: ${
-                            params.reduceOnly
-                              ? params.side === 'SHORT'
-                                ? '卖出平多'
-                                : '买入平空'
-                              : params.side === 'LONG'
-                                ? '买多'
-                                : '卖空'
-                          } ${params.size} BTC @ ${formatPrice(params.price)}`,
+                          tr(
+                            `已提交限价委托: ${
+                              params.reduceOnly
+                                ? params.side === 'SHORT'
+                                  ? '卖出平多'
+                                  : '买入平空'
+                                : params.side === 'LONG'
+                                  ? '买多'
+                                  : '卖空'
+                            } ${params.size} BTC @ ${formatPrice(params.price)}`,
+                            `Limit ${
+                              params.reduceOnly
+                                ? params.side === 'SHORT'
+                                  ? 'Close Long'
+                                  : 'Close Short'
+                                : params.side === 'LONG'
+                                  ? 'Long'
+                                  : 'Short'
+                            } placed: ${params.size} BTC @ ${formatPrice(params.price)}`
+                          ),
                           'info'
                         );
                         return undefined;
@@ -1565,13 +1617,16 @@ export const App: React.FC = () => {
                         if (!res.error) {
                           setActiveSession(res.session);
                           pushToast(
-                            `已市价平仓 ${pct}% (${sizeToClose} BTC @ ${formatPrice(markPrice)})`,
+                            tr(
+                              `已市价平仓 ${pct}% (${sizeToClose} BTC @ ${formatPrice(markPrice)})`,
+                              `Market closed ${pct}% (${sizeToClose} BTC @ ${formatPrice(markPrice)})`
+                            ),
                             'info'
                           );
                         }
                       }}
                       onPlaceLimitClose={(price: number, size: number) => {
-                        if (!activeSession.position) return '当前没有持仓';
+                        if (!activeSession.position) return tr('当前没有持仓', 'No open position');
                         const opp: OrderSide =
                           activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
                         const res = placeLimitOrder(activeSession, {
@@ -1585,7 +1640,10 @@ export const App: React.FC = () => {
                         if (res.error) return res.error;
                         setActiveSession(res.session);
                         pushToast(
-                          `已挂限价平仓单: ${opp === 'SHORT' ? '卖出平多' : '买入平空'} ${size} BTC @ ${formatPrice(price)}`,
+                          tr(
+                            `已挂限价平仓单: ${opp === 'SHORT' ? '卖出平多' : '买入平空'} ${size} BTC @ ${formatPrice(price)}`,
+                            `Limit Close ${opp === 'SHORT' ? 'Long' : 'Short'}: ${size} BTC @ ${formatPrice(price)}`
+                          ),
                           'success'
                         );
                         return undefined;
@@ -1594,12 +1652,12 @@ export const App: React.FC = () => {
                         const res = updatePositionTpSl(activeSession, markPrice, tp, sl);
                         if (res.error) return res.error;
                         setActiveSession(res.session);
-                        pushToast('持仓止盈/止损已更新', 'success');
+                        pushToast(tr('持仓止盈/止损已更新', 'Position TP/SL updated'), 'success');
                         return undefined;
                       }}
                       onCancelOrder={(orderId: string) => {
                         setActiveSession(cancelLimitOrder(activeSession, orderId));
-                        pushToast('限价委托已撤销', 'info');
+                        pushToast(tr('限价委托已撤销', 'Limit order cancelled'), 'info');
                       }}
                       onCancelAllOrders={() => {
                         setActiveSession({
@@ -1607,7 +1665,7 @@ export const App: React.FC = () => {
                           openOrders: [],
                           updatedAt: Date.now(),
                         });
-                        pushToast('已撤销全部未成交委托', 'info');
+                        pushToast(tr('已撤销全部未成交委托', 'All open orders cancelled'), 'info');
                       }}
                       onFocusTradeTime={(time: number) => {
                         setMobileSheet('NONE');
@@ -1848,7 +1906,10 @@ export const App: React.FC = () => {
             setActiveSession((prev) =>
               prev ? { ...prev, name: trimmed, updatedAt: Date.now() } : prev
             );
-            pushToast(`存档名称已更新为「${trimmed}」`, 'success');
+            pushToast(
+              tr(`存档名称已更新为「${trimmed}」`, `Archive renamed to "${trimmed}"`),
+              'success'
+            );
           }}
           onJumpToTrade={(time: number) =>
             setFocusRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))

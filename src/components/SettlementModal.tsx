@@ -108,7 +108,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
     });
     setSubmittingLb(false);
     if (!res.ok) {
-      setLbError(res.error || '提交失败，请稍后重试');
+      setLbError(res.error || tr('提交失败，请稍后重试', 'Submission failed, please retry'));
       return;
     }
     setLbResult({ rank: res.rank ?? 1, totalCount: res.totalCount ?? 1 });

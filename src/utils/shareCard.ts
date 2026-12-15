@@ -419,7 +419,11 @@ export async function generateShareCardBlob(input: ShareCardInput): Promise<Blob
   } else {
     ctx.fillStyle = '#5B6372';
     ctx.font = `500 12px ${fontSans}`;
-    ctx.fillText('净值曲线待成交后生成', innerX + 12, innerY + innerH / 2);
+    ctx.fillText(
+      isEn ? 'Equity curve plots after trades' : '净值曲线待成交后生成',
+      innerX + 12,
+      innerY + innerH / 2
+    );
   }
 
   // 4. 4-Column Discipline KPI Strip

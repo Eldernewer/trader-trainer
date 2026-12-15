@@ -56,18 +56,18 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
   onToggleNewsPopup,
   onInspectView,
 }) => {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   // Calm 30-minute cadence so NASDAQ / S&P 500 stay visually steady
   const clockBucket = Math.floor(currentClock / 1800) * 1800 || currentClock;
 
   const snapshots: MacroSnapshot[] = useMemo(
-    () => getAllMacroSnapshots(clockBucket),
-    [clockBucket]
+    () => getAllMacroSnapshots(clockBucket, lang),
+    [clockBucket, lang]
   );
 
   const newsItems: NewsFlashItem[] = useMemo(
-    () => buildLiveNewsFeed(clockBucket, 10),
-    [clockBucket]
+    () => buildLiveNewsFeed(clockBucket, 10, lang),
+    [clockBucket, lang]
   );
 
   // Only pulse FED Rate on actual rate decisions, and DXY on significant moves (>= 0.35% since last anchor).
@@ -152,7 +152,7 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
                 pulse && pulse.seq > 0 ? `row-pulse-${pulse.dir}` : ''
               }`}
               onClick={() => onInspectView(item.id)}
-              title={`点击打开 ${item.name} 走势图`}
+              title={tr(`点击打开 ${item.name} 走势图`, `Open ${item.name} chart`)}
             >
               <div className="macro-row-left">
                 <strong>{item.code}</strong>
@@ -245,7 +245,7 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
               >
                 <div className="news-row-top-meta">
                   <span className="news-time">{formatHmUTC(nw.time)}</span>
-                  <span className={`news-tag tag-${nw.tag.replace('/', '_')}`}>{nw.tag}</span>
+                  <span className={`news-tag tag-${nw.tagKey}`}>{nw.tag}</span>
                   <strong className="news-row-headline">{nw.title}</strong>
                 </div>
                 <span className="news-text">{nw.text}</span>

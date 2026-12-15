@@ -154,12 +154,23 @@ export async function fetchLeaderboard(params: {
 export async function submitLeaderboardScore(
   payload: SubmitScorePayload
 ): Promise<SubmitScoreResult> {
+  const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en';
   const cleanName = payload.username.replace(/[<>&"'`]/g, '').trim().slice(0, 20);
   if (cleanName.length < 2) {
-    return { ok: false, error: '请输入 2~20 个字符的自定义用户名' };
+    return {
+      ok: false,
+      error: isEn
+        ? 'Enter a trader handle (2–20 characters)'
+        : '请输入 2~20 个字符的自定义用户名',
+    };
   }
   if (payload.totalExecutions < 1) {
-    return { ok: false, error: '至少需要完成 1 笔成交才能提交上榜' };
+    return {
+      ok: false,
+      error: isEn
+        ? 'Execute at least 1 trade before submitting'
+        : '至少需要完成 1 笔成交才能提交上榜',
+    };
   }
 
   saveUsername(cleanName);
@@ -176,7 +187,10 @@ export async function submitLeaderboardScore(
     }
     const data = (await resp.json()) as SubmitScoreResult;
     if (!resp.ok || !data.ok) {
-      return { ok: false, error: data.error || '提交失败，请重试' };
+      return {
+        ok: false,
+        error: data.error || (isEn ? 'Submission failed, please retry' : '提交失败，请重试'),
+      };
     }
     return data;
   } catch {
