@@ -16,6 +16,7 @@ interface OrderPanelProps {
   markPrice: number;
   currentClock: number;
   widthPx: number;
+  isMobileSheet?: boolean;
   newsPopupEnabled: boolean;
   onToggleNewsPopup: () => void;
   disabled: boolean;
@@ -73,6 +74,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   markPrice,
   currentClock,
   widthPx,
+  isMobileSheet = false,
   newsPopupEnabled,
   onToggleNewsPopup,
   disabled,
@@ -215,7 +217,10 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   };
 
   return (
-    <aside className="order-panel" style={{ width: `${widthPx}px` }}>
+    <aside
+      className={`order-panel ${isMobileSheet ? 'mobile-sheet-panel' : ''}`}
+      style={isMobileSheet ? { width: '100%' } : { width: `${widthPx}px` }}
+    >
       <div className="order-panel-header">
         <div className="margin-mode-switcher">
           <button
@@ -543,13 +548,15 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
         </div>
       </div>
 
-      {/* Bottom-Right Macro Environment & Live Breaking Wire */}
-      <MacroMonitorWidget
-        currentClock={currentClock}
-        newsPopupEnabled={newsPopupEnabled}
-        onToggleNewsPopup={onToggleNewsPopup}
-        onInspectView={onInspectMacro}
-      />
+      {/* Bottom-Right Macro Environment & Live Breaking Wire (desktop dock only; mobile uses top banners) */}
+      {!isMobileSheet && (
+        <MacroMonitorWidget
+          currentClock={currentClock}
+          newsPopupEnabled={newsPopupEnabled}
+          onToggleNewsPopup={onToggleNewsPopup}
+          onInspectView={onInspectMacro}
+        />
+      )}
     </aside>
   );
 };

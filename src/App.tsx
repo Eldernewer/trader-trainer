@@ -8,6 +8,7 @@ import {
   Columns,
   FastForward,
   Flag,
+  Layers,
   Minus,
   MousePointer,
   Pause,
@@ -26,6 +27,7 @@ import { BrandLogo } from './components/BrandLogo';
 import { ChartPane, DrawingToolMode } from './components/ChartPane';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { MacroInspectorModal } from './components/MacroInspectorModal';
+import { MobileMacroNewsBanners } from './components/MobileMacroNewsBanners';
 import { OrderPanel } from './components/OrderPanel';
 import { SessionLauncher } from './components/SessionLauncher';
 import { SettlementModal } from './components/SettlementModal';
@@ -110,6 +112,22 @@ export const App: React.FC = () => {
     return 304;
   });
   const [isResizingSidebar, setIsResizingSidebar] = useState<boolean>(false);
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)').matches : false
+  );
+  const [mobileSheet, setMobileSheet] = useState<'NONE' | 'TRADE' | 'ACCOUNT'>('NONE');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 900px)');
+    const onChange = (e: MediaQueryListEvent) => {
+      setIsMobile(e.matches);
+      if (!e.matches) setMobileSheet('NONE');
+    };
+    setIsMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const sessionRef = useRef<ReplaySession | null>(null);
   sessionRef.current = activeSession;
@@ -553,6 +571,7 @@ export const App: React.FC = () => {
     setShowSettlement(false);
     setShowCalendarPrompt(false);
     setShowStartGuide(false);
+    setMobileSheet('NONE');
     pendingStartGuideRef.current = false;
   };
 
@@ -1028,7 +1047,10 @@ export const App: React.FC = () => {
 
       {/* Toast Notifications */}
       {toasts.length > 0 && (
-        <div className="toast-stack" style={{ right: `${rightPanelWidth + 16}px` }}>
+        <div
+          className="toast-stack"
+          style={isMobile ? undefined : { right: `${rightPanelWidth + 16}px` }}
+        >
           {toasts.map((t) => (
             <div key={t.id} className={`toast-item toast-${t.tone}`}>
               {t.text}
@@ -1037,8 +1059,8 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Interactive Staggered Breaking News Pop-Up Card (one-by-one!) */}
-      {activePopupNews && newsPopupEnabled && (
+      {/* Interactive Staggered Breaking News Pop-Up Card (desktop only; mobile uses top scrolling marquee) */}
+      {!isMobile && activePopupNews && newsPopupEnabled && (
         <div
           key={activePopupNews.id}
           className={`breaking-news-popup ${activePopupNews.urgent ? 'urgent' : ''}`}
@@ -1094,10 +1116,22 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* Mobile-Only Top Banners: 4-Column Macro Strip + Scrolling Breaking News Marquee */}
+      {isMobile && (
+        <MobileMacroNewsBanners
+          currentClock={effectiveClock}
+          onInspectView={(viewId) => setInspectedMacroAsset(viewId)}
+        />
+      )}
+
       {/* Main Workspace */}
       <div className="terminal-body">
         <div className="workspace-left">
-          <div className={`charts-grid ${activeSession.layoutMode === 'DUAL' ? 'dual' : 'single'}`}>
+          <div
+            className={`charts-grid ${
+              !isMobile && activeSession.layoutMode === 'DUAL' ? 'dual' : 'single'
+            }`}
+          >
             <ChartPane
               paneId="left"
               timeframe={activeSession.leftTimeframe}
@@ -1138,7 +1172,7 @@ export const App: React.FC = () => {
               focusRequest={focusRequest}
             />
 
-            {activeSession.layoutMode === 'DUAL' && (
+            {!isMobile && activeSession.layoutMode === 'DUAL' && (
               <ChartPane
                 paneId="right"
                 timeframe={activeSession.rightTimeframe}
@@ -1183,156 +1217,416 @@ export const App: React.FC = () => {
             )}
           </div>
 
-          <BottomAccountPanel
+          {!isMobile && (
+            <BottomAccountPanel
+              session={activeSession}
+              markPrice={markPrice}
+              macroEvents={macroEvents}
+              onClosePositionPct={(pct: number) => {
+                if (!activeSession.position) return;
+                const opp: OrderSide = activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
+                const sizeToClose =
+                  pct >= 100
+                    ? activeSession.position.size
+                    : Number(((activeSession.position.size * pct) / 100).toFixed(6));
+                const res = placeMarketOrder(activeSession, {
+                  side: opp,
+                  markPrice,
+                  size: sizeToClose,
+                  leverage: activeSession.position.leverage,
+                  reduceOnly: true,
+                });
+                if (!res.error) {
+                  setActiveSession(res.session);
+                  pushToast(`已市价平仓 ${pct}% (${sizeToClose} BTC @ ${formatPrice(markPrice)})`, 'info');
+                }
+              }}
+              onPlaceLimitClose={(price: number, size: number) => {
+                if (!activeSession.position) return '当前没有持仓';
+                const opp: OrderSide = activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
+                const res = placeLimitOrder(activeSession, {
+                  side: opp,
+                  price,
+                  markPrice,
+                  size,
+                  leverage: activeSession.position.leverage,
+                  reduceOnly: true,
+                });
+                if (res.error) return res.error;
+                setActiveSession(res.session);
+                pushToast(
+                  `已挂限价平仓单: ${opp === 'SHORT' ? '卖出平多' : '买入平空'} ${size} BTC @ ${formatPrice(price)}`,
+                  'success'
+                );
+                return undefined;
+              }}
+              onUpdateTpSl={(tp?: number, sl?: number) => {
+                const res = updatePositionTpSl(activeSession, markPrice, tp, sl);
+                if (res.error) return res.error;
+                setActiveSession(res.session);
+                pushToast('持仓止盈/止损已更新', 'success');
+                return undefined;
+              }}
+              onCancelOrder={(orderId: string) => {
+                setActiveSession(cancelLimitOrder(activeSession, orderId));
+                pushToast('限价委托已撤销', 'info');
+              }}
+              onCancelAllOrders={() => {
+                setActiveSession({ ...activeSession, openOrders: [], updatedAt: Date.now() });
+                pushToast('已撤销全部未成交委托', 'info');
+              }}
+              onFocusTradeTime={(time: number) =>
+                setFocusRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
+              }
+              onRemoveDrawing={(id: string) =>
+                setActiveSession({
+                  ...activeSession,
+                  drawings: activeSession.drawings.filter((d) => d.id !== id),
+                })
+              }
+              onToggleAlertArm={(id: string) =>
+                setActiveSession({
+                  ...activeSession,
+                  drawings: activeSession.drawings.map((d) =>
+                    d.id === id
+                      ? {
+                          ...d,
+                          isAlert: true,
+                          alertTriggered: false,
+                          color: '#f59e0b',
+                        }
+                      : d
+                  ),
+                })
+              }
+            />
+          )}
+        </div>
+
+        {!isMobile && (
+          <div
+            className={`sidebar-resizer ${isResizingSidebar ? 'dragging' : ''}`}
+            title="左右拖动调节面板宽度（双击恢复默认）"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              setIsResizingSidebar(true);
+            }}
+            onDoubleClick={() => setRightPanelWidth(304)}
+          >
+            <span className="sidebar-resizer-grip" />
+          </div>
+        )}
+
+        {!isMobile && (
+          <OrderPanel
             session={activeSession}
             markPrice={markPrice}
-            macroEvents={macroEvents}
-            onClosePositionPct={(pct: number) => {
-              if (!activeSession.position) return;
-              const opp: OrderSide = activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
-              const sizeToClose =
-                pct >= 100
-                  ? activeSession.position.size
-                  : Number(((activeSession.position.size * pct) / 100).toFixed(6));
-              const res = placeMarketOrder(activeSession, {
-                side: opp,
-                markPrice,
-                size: sizeToClose,
-                leverage: activeSession.position.leverage,
-                reduceOnly: true,
+            currentClock={effectiveClock}
+            widthPx={rightPanelWidth}
+            newsPopupEnabled={newsPopupEnabled}
+            onToggleNewsPopup={() => {
+              setNewsPopupEnabled((prev) => {
+                if (prev) {
+                  setActivePopupNews(null);
+                  newsQueueRef.current = [];
+                }
+                return !prev;
               });
-              if (!res.error) {
-                setActiveSession(res.session);
-                pushToast(`已市价平仓 ${pct}% (${sizeToClose} BTC @ ${formatPrice(markPrice)})`, 'info');
-              }
             }}
-            onPlaceLimitClose={(price: number, size: number) => {
-              if (!activeSession.position) return '当前没有持仓';
-              const opp: OrderSide = activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
-              const res = placeLimitOrder(activeSession, {
-                side: opp,
-                price,
-                markPrice,
-                size,
-                leverage: activeSession.position.leverage,
-                reduceOnly: true,
-              });
+            disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
+            onInspectMacro={(viewId) => setInspectedMacroAsset(viewId)}
+            onChangeMarginMode={(mode: MarginMode) => {
+              const res = setSessionMarginMode(activeSession, mode);
+              if (res.error) return res.error;
+              setActiveSession(res.session);
+              pushToast(`已切换为${mode === 'CROSS' ? '全仓 (Cross)' : '逐仓 (Isolated)'}保证金模式`, 'info');
+              return undefined;
+            }}
+            onSubmitMarket={(params) => {
+              const res = placeMarketOrder(activeSession, { ...params, markPrice });
               if (res.error) return res.error;
               setActiveSession(res.session);
               pushToast(
-                `已挂限价平仓单: ${opp === 'SHORT' ? '卖出平多' : '买入平空'} ${size} BTC @ ${formatPrice(price)}`,
+                `市价${params.side === 'LONG' ? '买入/做多' : '卖出/做空'} ${params.size} BTC @ ${formatPrice(markPrice)}`,
                 'success'
               );
               return undefined;
             }}
-            onUpdateTpSl={(tp?: number, sl?: number) => {
-              const res = updatePositionTpSl(activeSession, markPrice, tp, sl);
+            onSubmitLimit={(params) => {
+              const res = placeLimitOrder(activeSession, { ...params, markPrice });
               if (res.error) return res.error;
               setActiveSession(res.session);
-              pushToast('持仓止盈/止损已更新', 'success');
+              pushToast(
+                `已提交限价委托: ${
+                  params.reduceOnly
+                    ? params.side === 'SHORT'
+                      ? '卖出平多'
+                      : '买入平空'
+                    : params.side === 'LONG'
+                      ? '买多'
+                      : '卖空'
+                } ${params.size} BTC @ ${formatPrice(params.price)}`,
+                'info'
+              );
               return undefined;
             }}
-            onCancelOrder={(orderId: string) => {
-              setActiveSession(cancelLimitOrder(activeSession, orderId));
-              pushToast('限价委托已撤销', 'info');
-            }}
-            onCancelAllOrders={() => {
-              setActiveSession({ ...activeSession, openOrders: [], updatedAt: Date.now() });
-              pushToast('已撤销全部未成交委托', 'info');
-            }}
-            onFocusTradeTime={(time: number) =>
-              setFocusRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
-            }
-            onRemoveDrawing={(id: string) =>
-              setActiveSession({
-                ...activeSession,
-                drawings: activeSession.drawings.filter((d) => d.id !== id),
-              })
-            }
-            onToggleAlertArm={(id: string) =>
-              setActiveSession({
-                ...activeSession,
-                drawings: activeSession.drawings.map((d) =>
-                  d.id === id
-                    ? {
-                        ...d,
-                        isAlert: true,
-                        alertTriggered: false,
-                        color: '#f59e0b',
-                      }
-                    : d
-                ),
-              })
-            }
           />
-        </div>
-
-        <div
-          className={`sidebar-resizer ${isResizingSidebar ? 'dragging' : ''}`}
-          title="左右拖动调节面板宽度（双击恢复默认）"
-          onMouseDown={(e) => {
-            e.preventDefault();
-            setIsResizingSidebar(true);
-          }}
-          onDoubleClick={() => setRightPanelWidth(304)}
-        >
-          <span className="sidebar-resizer-grip" />
-        </div>
-
-        <OrderPanel
-          session={activeSession}
-          markPrice={markPrice}
-          currentClock={effectiveClock}
-          widthPx={rightPanelWidth}
-          newsPopupEnabled={newsPopupEnabled}
-          onToggleNewsPopup={() => {
-            setNewsPopupEnabled((prev) => {
-              if (prev) {
-                setActivePopupNews(null);
-                newsQueueRef.current = [];
-              }
-              return !prev;
-            });
-          }}
-          disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
-          onInspectMacro={(viewId) => setInspectedMacroAsset(viewId)}
-          onChangeMarginMode={(mode: MarginMode) => {
-            const res = setSessionMarginMode(activeSession, mode);
-            if (res.error) return res.error;
-            setActiveSession(res.session);
-            pushToast(`已切换为${mode === 'CROSS' ? '全仓 (Cross)' : '逐仓 (Isolated)'}保证金模式`, 'info');
-            return undefined;
-          }}
-          onSubmitMarket={(params) => {
-            const res = placeMarketOrder(activeSession, { ...params, markPrice });
-            if (res.error) return res.error;
-            setActiveSession(res.session);
-            pushToast(
-              `市价${params.side === 'LONG' ? '买入/做多' : '卖出/做空'} ${params.size} BTC @ ${formatPrice(markPrice)}`,
-              'success'
-            );
-            return undefined;
-          }}
-          onSubmitLimit={(params) => {
-            const res = placeLimitOrder(activeSession, { ...params, markPrice });
-            if (res.error) return res.error;
-            setActiveSession(res.session);
-            pushToast(
-              `已提交限价委托: ${
-                params.reduceOnly
-                  ? params.side === 'SHORT'
-                    ? '卖出平多'
-                    : '买入平空'
-                  : params.side === 'LONG'
-                    ? '买多'
-                    : '卖空'
-              } ${params.size} BTC @ ${formatPrice(params.price)}`,
-              'info'
-            );
-            return undefined;
-          }}
-        />
+        )}
       </div>
+
+      {/* Mobile Slim Live Position Bar + Pinned Bottom Trade Dock */}
+      {isMobile && (
+        <>
+          {activeSession.position && (
+            <button
+              type="button"
+              className="mobile-pos-quickbar"
+              onClick={() => setMobileSheet('ACCOUNT')}
+            >
+              <div className="mpq-left">
+                <span
+                  className={`side-pill ${
+                    activeSession.position.side === 'LONG' ? 'pill-long' : 'pill-short'
+                  }`}
+                >
+                  {activeSession.position.side === 'LONG' ? '多' : '空'}{' '}
+                  {activeSession.position.leverage}x
+                </span>
+                <span className="mpq-size">
+                  {activeSession.position.size} BTC · 均价{' '}
+                  {formatPrice(activeSession.position.entryPrice)}
+                </span>
+              </div>
+              <div className="mpq-right">
+                <strong className={unrealized >= 0 ? 'text-up' : 'text-down'}>
+                  {formatUSDT(unrealized, true)} USDT
+                </strong>
+                <span className="mpq-manage">管理 →</span>
+              </div>
+            </button>
+          )}
+
+          <div className="mobile-bottom-dock">
+            <button
+              type="button"
+              className={`mobile-dock-acct-btn ${mobileSheet === 'ACCOUNT' ? 'active' : ''}`}
+              onClick={() =>
+                setMobileSheet((prev) => (prev === 'ACCOUNT' ? 'NONE' : 'ACCOUNT'))
+              }
+            >
+              <Layers size={14} />
+              <span>持仓/记录</span>
+              {(activeSession.position || activeSession.openOrders.length > 0) && (
+                <em className="mobile-dock-badge">
+                  {(activeSession.position ? 1 : 0) + activeSession.openOrders.length}
+                </em>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className="mobile-dock-long-btn"
+              disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
+              onClick={() => setMobileSheet('TRADE')}
+            >
+              买入 / 做多
+            </button>
+
+            <button
+              type="button"
+              className="mobile-dock-short-btn"
+              disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
+              onClick={() => setMobileSheet('TRADE')}
+            >
+              卖出 / 做空
+            </button>
+          </div>
+
+          {/* Mobile Slide-Up Bottom Sheet (Trade Order Panel OR Account/Positions Drawer) */}
+          {mobileSheet !== 'NONE' && (
+            <div
+              className="mobile-sheet-backdrop"
+              onClick={() => setMobileSheet('NONE')}
+            >
+              <div
+                className="mobile-sheet-drawer"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mobile-sheet-header">
+                  <div className="mobile-sheet-title">
+                    <span className="mobile-sheet-pill" />
+                    <strong>
+                      {mobileSheet === 'TRADE'
+                        ? `合约下单 · BTCUSDT (${formatPrice(markPrice)})`
+                        : '持仓、委托与交易记录'}
+                    </strong>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-close-btn"
+                    onClick={() => setMobileSheet('NONE')}
+                    aria-label="关闭面板"
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+
+                <div className="mobile-sheet-body">
+                  {mobileSheet === 'TRADE' ? (
+                    <OrderPanel
+                      session={activeSession}
+                      markPrice={markPrice}
+                      currentClock={effectiveClock}
+                      widthPx={rightPanelWidth}
+                      isMobileSheet
+                      newsPopupEnabled={newsPopupEnabled}
+                      onToggleNewsPopup={() => setNewsPopupEnabled((p) => !p)}
+                      disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
+                      onInspectMacro={(viewId) => {
+                        setMobileSheet('NONE');
+                        setInspectedMacroAsset(viewId);
+                      }}
+                      onChangeMarginMode={(mode: MarginMode) => {
+                        const res = setSessionMarginMode(activeSession, mode);
+                        if (res.error) return res.error;
+                        setActiveSession(res.session);
+                        pushToast(
+                          `已切换为${mode === 'CROSS' ? '全仓 (Cross)' : '逐仓 (Isolated)'}保证金模式`,
+                          'info'
+                        );
+                        return undefined;
+                      }}
+                      onSubmitMarket={(params) => {
+                        const res = placeMarketOrder(activeSession, { ...params, markPrice });
+                        if (res.error) return res.error;
+                        setActiveSession(res.session);
+                        setMobileSheet('NONE');
+                        pushToast(
+                          `市价${params.side === 'LONG' ? '买入/做多' : '卖出/做空'} ${params.size} BTC @ ${formatPrice(markPrice)}`,
+                          'success'
+                        );
+                        return undefined;
+                      }}
+                      onSubmitLimit={(params) => {
+                        const res = placeLimitOrder(activeSession, { ...params, markPrice });
+                        if (res.error) return res.error;
+                        setActiveSession(res.session);
+                        setMobileSheet('NONE');
+                        pushToast(
+                          `已提交限价委托: ${
+                            params.reduceOnly
+                              ? params.side === 'SHORT'
+                                ? '卖出平多'
+                                : '买入平空'
+                              : params.side === 'LONG'
+                                ? '买多'
+                                : '卖空'
+                          } ${params.size} BTC @ ${formatPrice(params.price)}`,
+                          'info'
+                        );
+                        return undefined;
+                      }}
+                    />
+                  ) : (
+                    <BottomAccountPanel
+                      session={activeSession}
+                      markPrice={markPrice}
+                      macroEvents={macroEvents}
+                      onClosePositionPct={(pct: number) => {
+                        if (!activeSession.position) return;
+                        const opp: OrderSide =
+                          activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
+                        const sizeToClose =
+                          pct >= 100
+                            ? activeSession.position.size
+                            : Number(((activeSession.position.size * pct) / 100).toFixed(6));
+                        const res = placeMarketOrder(activeSession, {
+                          side: opp,
+                          markPrice,
+                          size: sizeToClose,
+                          leverage: activeSession.position.leverage,
+                          reduceOnly: true,
+                        });
+                        if (!res.error) {
+                          setActiveSession(res.session);
+                          pushToast(
+                            `已市价平仓 ${pct}% (${sizeToClose} BTC @ ${formatPrice(markPrice)})`,
+                            'info'
+                          );
+                        }
+                      }}
+                      onPlaceLimitClose={(price: number, size: number) => {
+                        if (!activeSession.position) return '当前没有持仓';
+                        const opp: OrderSide =
+                          activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
+                        const res = placeLimitOrder(activeSession, {
+                          side: opp,
+                          price,
+                          markPrice,
+                          size,
+                          leverage: activeSession.position.leverage,
+                          reduceOnly: true,
+                        });
+                        if (res.error) return res.error;
+                        setActiveSession(res.session);
+                        pushToast(
+                          `已挂限价平仓单: ${opp === 'SHORT' ? '卖出平多' : '买入平空'} ${size} BTC @ ${formatPrice(price)}`,
+                          'success'
+                        );
+                        return undefined;
+                      }}
+                      onUpdateTpSl={(tp?: number, sl?: number) => {
+                        const res = updatePositionTpSl(activeSession, markPrice, tp, sl);
+                        if (res.error) return res.error;
+                        setActiveSession(res.session);
+                        pushToast('持仓止盈/止损已更新', 'success');
+                        return undefined;
+                      }}
+                      onCancelOrder={(orderId: string) => {
+                        setActiveSession(cancelLimitOrder(activeSession, orderId));
+                        pushToast('限价委托已撤销', 'info');
+                      }}
+                      onCancelAllOrders={() => {
+                        setActiveSession({
+                          ...activeSession,
+                          openOrders: [],
+                          updatedAt: Date.now(),
+                        });
+                        pushToast('已撤销全部未成交委托', 'info');
+                      }}
+                      onFocusTradeTime={(time: number) => {
+                        setMobileSheet('NONE');
+                        setFocusRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }));
+                      }}
+                      onRemoveDrawing={(id: string) =>
+                        setActiveSession({
+                          ...activeSession,
+                          drawings: activeSession.drawings.filter((d) => d.id !== id),
+                        })
+                      }
+                      onToggleAlertArm={(id: string) =>
+                        setActiveSession({
+                          ...activeSession,
+                          drawings: activeSession.drawings.map((d) =>
+                            d.id === id
+                              ? {
+                                  ...d,
+                                  isAlert: true,
+                                  alertTriggered: false,
+                                  color: '#f59e0b',
+                                }
+                              : d
+                          ),
+                        })
+                      }
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
 
       {inspectedMacroAsset && (
         <MacroInspectorModal
