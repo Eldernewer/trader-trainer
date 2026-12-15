@@ -4260,16 +4260,23 @@ input {
 
 .lev-slider-wrap {
   position: relative;
-  padding-top: 6px;
+  padding-top: 4px;
   padding-bottom: 18px;
+}
+
+.lev-rail-area {
+  position: relative;
+  height: 18px;
+  margin: 0 11px;
 }
 
 .lev-track-bg {
   position: absolute;
-  top: 12px;
+  top: 50%;
   left: 0;
   right: 0;
   height: 3px;
+  transform: translateY(-50%);
   background: var(--border-strong);
   border-radius: 1px;
   overflow: hidden;
@@ -4289,54 +4296,65 @@ input {
   background: var(--down-red);
 }
 
+.lev-custom-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  border-radius: 2px;
+  background: var(--text-primary);
+  border: 2px solid var(--bg-primary);
+  box-shadow: 0 0 0 1px var(--text-primary);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.lev-custom-thumb.risk-mid {
+  background: var(--accent-gold);
+  box-shadow: 0 0 0 1px var(--accent-gold);
+}
+
+.lev-custom-thumb.risk-high {
+  background: var(--down-red);
+  box-shadow: 0 0 0 1px var(--down-red);
+}
+
 .lev-range-input {
   -webkit-appearance: none;
   appearance: none;
-  width: 100%;
-  height: 14px;
+  display: block;
+  position: absolute;
+  top: 0;
+  left: -6px;
+  width: calc(100% + 12px);
+  height: 18px;
   background: transparent;
-  position: relative;
   z-index: 3;
   cursor: pointer;
   margin: 0;
+  opacity: 0;
 }
 
 .lev-range-input::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  background: var(--text-primary);
-  border: 2px solid var(--bg-primary);
-  box-shadow: 0 0 0 1px var(--text-primary);
+  height: 18px;
   cursor: grab;
-}
-
-.lev-range-input.risk-mid::-webkit-slider-thumb {
-  background: var(--accent-gold);
-  box-shadow: 0 0 0 1px var(--accent-gold);
-}
-
-.lev-range-input.risk-high::-webkit-slider-thumb {
-  background: var(--down-red);
-  box-shadow: 0 0 0 1px var(--down-red);
 }
 
 .lev-range-input::-moz-range-thumb {
   width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  background: var(--text-primary);
-  border: 2px solid var(--bg-primary);
-  box-shadow: 0 0 0 1px var(--text-primary);
+  height: 18px;
+  border: none;
   cursor: grab;
 }
 
 .lev-ticks-bar {
   position: relative;
   height: 16px;
-  margin-top: 2px;
+  margin: 2px 11px 0;
 }
 
 .lev-tick-mark {
@@ -4353,17 +4371,9 @@ input {
   gap: 2px;
   font-family: var(--font-mono);
   font-size: 9.5px;
+  line-height: 1;
+  white-space: nowrap;
   color: var(--text-muted);
-}
-
-.lev-tick-mark:first-child {
-  transform: translateX(0);
-  align-items: flex-start;
-}
-
-.lev-tick-mark:last-child {
-  transform: translateX(-100%);
-  align-items: flex-end;
 }
 
 .lev-tick-dot {
@@ -4379,4 +4389,189 @@ input {
 
 .lev-tick-mark.active .lev-tick-dot {
   background: var(--up-green);
+}
+
+.lev-rail-area:has(.lev-range-input:focus-visible) .lev-custom-thumb {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+/* ================= SETTLEMENT SHARE POPOVER ================= */
+.settlement-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-menu-anchor {
+  position: relative;
+}
+
+.icon-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.icon-share-btn:hover {
+  border-color: var(--text-primary);
+  background: var(--bg-panel);
+}
+
+.icon-share-btn.active {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-primary);
+}
+
+.share-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 288px;
+  background: #0d0f13;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+  padding: 10px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.share-popover-head span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: 0.02em;
+}
+
+.share-popover-head small {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.share-popover-head small.ready {
+  color: var(--up-green);
+}
+
+.share-platform-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.share-platform-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 9px;
+  background: #12151b;
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.share-platform-item:hover {
+  background: #171b22;
+  border-color: var(--border-strong);
+}
+
+.share-platform-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 2px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-primary);
+}
+
+.share-platform-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.share-platform-meta strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.share-platform-meta small {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  line-height: 1.25;
+}
+
+.share-ext-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.share-util-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.share-util-row button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.share-util-row button:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.share-popover-notice {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--up-green);
+  background: rgba(0, 208, 132, 0.08);
+  border: 1px solid rgba(0, 208, 132, 0.25);
+  border-radius: 2px;
+  padding: 6px 8px;
 }

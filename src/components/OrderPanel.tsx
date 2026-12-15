@@ -275,22 +275,29 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
         </div>
 
         <div className="lev-slider-wrap">
-          <div className="lev-track-bg">
+          <div className="lev-rail-area">
+            <div className="lev-track-bg">
+              <div
+                className={`lev-track-fill ${levRiskClass}`}
+                style={{ width: `${sliderFillPct}%` }}
+              />
+            </div>
             <div
-              className={`lev-track-fill ${levRiskClass}`}
-              style={{ width: `${sliderFillPct}%` }}
+              className={`lev-custom-thumb ${levRiskClass}`}
+              style={{ left: `${sliderFillPct}%` }}
+              aria-hidden="true"
+            />
+            <input
+              type="range"
+              min={0}
+              max={SLIDER_MAX}
+              step={1}
+              value={sliderPos}
+              onChange={(e) => applyLeverage(sliderToLeverage(Number(e.target.value)))}
+              className={`lev-range-input ${levRiskClass}`}
+              aria-label="调节合约杠杆倍数"
             />
           </div>
-          <input
-            type="range"
-            min={0}
-            max={SLIDER_MAX}
-            step={1}
-            value={sliderPos}
-            onChange={(e) => applyLeverage(sliderToLeverage(Number(e.target.value)))}
-            className={`lev-range-input ${levRiskClass}`}
-            aria-label="调节合约杠杆倍数"
-          />
           <div className="lev-ticks-bar">
             {LEVERAGE_TICKS.map((tk, idx) => {
               const pct = (idx / (LEVERAGE_TICKS.length - 1)) * 100;

@@ -1,0 +1,511 @@
+import { SessionAnalytics } from '../engine/analytics';
+import { ReplaySession } from '../types/trading';
+import { formatPct, formatUSDT, formatUTC } from './format';
+
+export const PRODUCT_NAME = 'Trader Trainer';
+export const PRODUCT_URL = 'https://tradertrain.vercel.app';
+
+export interface ShareCardInput {
+  session: ReplaySession;
+  stats: SessionAnalytics;
+  sessionTitle: string;
+  username?: string;
+  rank?: number;
+  totalRanked?: number;
+}
+
+export function buildShareCopy(input: ShareCardInput): string {
+  const { session, stats, sessionTitle, rank, totalRanked } = input;
+  const durationDays = Math.max(
+    1,
+    Math.round((session.endTime - session.startTime) / 86400)
+  );
+  const modeTag = session.scenarioId ? '历史极端战役' : `随机行情 ${durationDays} 天`;
+  const payoffText = Number.isFinite(stats.payoffRatio)
+    ? `${stats.payoffRatio.toFixed(2)}:1`
+    : '∞';
+  const rankSegment =
+    rank && totalRanked ? ` · 全网收益排名 #${rank}/${totalRanked}` : '';
+
+  const lines = [
+    `刚在 ${PRODUCT_NAME} 完成一局 BTCUSDT 永续合约历史回放复盘「${sessionTitle}」(${modeTag})${rankSegment}`,
+    `总收益率 ${formatPct(stats.returnPct)}（净盈亏 ${formatUSDT(stats.netPnl, true)} USDT）| 最大回撤 -${stats.maxDrawdownPct.toFixed(2)}% | 胜率 ${stats.winRatePct.toFixed(1)}% | 盈亏比 ${payoffText}`,
+    ``,
+    `${PRODUCT_NAME} — 真实历史 K 线回放、仓位风控与交易纪律训练终端`,
+    `在线免费训练：${PRODUCT_URL}`,
+    `#TraderTrainer #BTC #CryptoTrading #交易复盘`,
+  ];
+
+  return lines.join('\n');
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawBrandMark(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  const scale = size / 64;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // Replay 270-degree open arc: M 11 32 A 21 21 0 1 0 32 11
+  ctx.beginPath();
+  ctx.arc(32, 32, 21, Math.PI, -Math.PI / 2, true);
+  ctx.strokeStyle = '#F2F4F7';
+  ctx.lineWidth = 3.8;
+  ctx.lineCap = 'square';
+  ctx.stroke();
+
+  // Sharp precision arrowhead
+  ctx.beginPath();
+  ctx.moveTo(38.2, 5.2);
+  ctx.lineTo(30.8, 11);
+  ctx.lineTo(38.2, 16.8);
+  ctx.strokeStyle = '#F2F4F7';
+  ctx.lineWidth = 3.8;
+  ctx.lineCap = 'square';
+  ctx.lineJoin = 'miter';
+  ctx.stroke();
+
+  // Left candlestick (bone white)
+  ctx.beginPath();
+  ctx.moveTo(25.5, 22.5);
+  ctx.lineTo(25.5, 43.5);
+  ctx.strokeStyle = '#F2F4F7';
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.fillStyle = '#F2F4F7';
+  ctx.fillRect(22, 27.5, 7, 11.5);
+
+  // Right candlestick (emerald green)
+  ctx.beginPath();
+  ctx.moveTo(37.5, 19.5);
+  ctx.lineTo(37.5, 40.5);
+  ctx.strokeStyle = '#00D084';
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.fillStyle = '#00D084';
+  ctx.fillRect(34, 23.5, 7, 12.5);
+
+  ctx.restore();
+}
+
+function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let out = text;
+  while (out.length > 1 && ctx.measureText(out + '…').width > maxWidth) {
+    out = out.slice(0, -1);
+  }
+  return out + '…';
+}
+
+export async function generateShareCardBlob(input: ShareCardInput): Promise<Blob> {
+  if (typeof document !== 'undefined' && 'fonts' in document) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // ignore font loading failures
+    }
+  }
+
+  const { session, stats, sessionTitle, username, rank, totalRanked } = input;
+  const W = 1200;
+  const H = 675;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('无法初始化画布上下文');
+  }
+
+  const isPositive = stats.returnPct >= 0;
+  const accentColor = isPositive ? '#00D084' : '#FF4D5E';
+  const fontMono = '"JetBrains Mono", "SFMono-Regular", Menlo, monospace';
+  const fontDisplay = '"Space Grotesk", "Inter", -apple-system, sans-serif';
+  const fontSans = '"Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+
+  // 1. Deep Obsidian Background
+  ctx.fillStyle = '#090A0C';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle architectural grid lines
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
+  ctx.lineWidth = 1;
+  for (let gx = 48; gx < W; gx += 48) {
+    ctx.beginPath();
+    ctx.moveTo(gx + 0.5, 0);
+    ctx.lineTo(gx + 0.5, H);
+    ctx.stroke();
+  }
+  for (let gy = 48; gy < H; gy += 48) {
+    ctx.beginPath();
+    ctx.moveTo(0, gy + 0.5);
+    ctx.lineTo(W, gy + 0.5);
+    ctx.stroke();
+  }
+
+  // Subtle top-left radial glow matching PnL polarity
+  const rad = ctx.createRadialGradient(240, 220, 10, 240, 220, 420);
+  rad.addColorStop(0, isPositive ? 'rgba(0, 208, 132, 0.09)' : 'rgba(255, 77, 94, 0.09)');
+  rad.addColorStop(1, 'rgba(9, 10, 12, 0)');
+  ctx.fillStyle = rad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer crisp Swiss hairline frame
+  ctx.strokeStyle = '#222730';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(24.5, 24.5, W - 49, H - 49);
+
+  // 2. Top Header Bar
+  const headerY = 56;
+  drawBrandMark(ctx, 56, headerY - 4, 42);
+
+  ctx.fillStyle = '#F2F4F7';
+  ctx.font = `700 22px ${fontDisplay}`;
+  ctx.fillText('TRADER TRAINER', 112, headerY + 14);
+
+  ctx.fillStyle = '#7F8896';
+  ctx.font = `500 11.5px ${fontMono}`;
+  ctx.fillText('BTCUSDT PERPETUAL · HISTORICAL REPLAY TERMINAL', 112, headerY + 33);
+
+  // Right header tags
+  const durationDays = Math.max(
+    1,
+    Math.round((session.endTime - session.startTime) / 86400)
+  );
+  const modeLabel = session.scenarioId
+    ? `CAMPAIGN · ${durationDays}D`
+    : `RANDOM REPLAY · ${durationDays}D`;
+
+  ctx.font = `600 12px ${fontMono}`;
+  const modeW = ctx.measureText(modeLabel).width + 24;
+  const rightEdge = W - 56;
+  drawRoundedRect(ctx, rightEdge - modeW, headerY + 2, modeW, 28, 3);
+  ctx.fillStyle = '#12151B';
+  ctx.fill();
+  ctx.strokeStyle = '#2A303B';
+  ctx.stroke();
+  ctx.fillStyle = '#D5DCE6';
+  ctx.fillText(modeLabel, rightEdge - modeW + 12, headerY + 20);
+
+  if (username && username.trim()) {
+    const handleText = `@${username.trim()}`;
+    ctx.font = `600 12px ${fontMono}`;
+    const handleW = ctx.measureText(handleText).width + 22;
+    const handleX = rightEdge - modeW - 10 - handleW;
+    drawRoundedRect(ctx, handleX, headerY + 2, handleW, 28, 3);
+    ctx.fillStyle = '#F2F4F7';
+    ctx.fill();
+    ctx.fillStyle = '#090A0C';
+    ctx.fillText(handleText, handleX + 11, headerY + 20);
+  }
+
+  // Header divider line
+  ctx.strokeStyle = '#1C2028';
+  ctx.beginPath();
+  ctx.moveTo(56, 118.5);
+  ctx.lineTo(W - 56, 118.5);
+  ctx.stroke();
+
+  // 3. Hero Section (Left: Big Return % & Session Info; Right: Equity Curve)
+  const heroTop = 152;
+  ctx.fillStyle = '#7F8896';
+  ctx.font = `600 12px ${fontMono}`;
+  ctx.fillText('TOTAL RETURN / 收益率', 56, heroTop + 12);
+
+  // Rank pill beside eyebrow if ranked
+  if (rank && totalRanked) {
+    const rankStr = `RANK #${rank} / ${totalRanked}`;
+    ctx.font = `700 11.5px ${fontMono}`;
+    const rw = ctx.measureText(rankStr).width + 18;
+    drawRoundedRect(ctx, 250, heroTop - 4, rw, 22, 2);
+    ctx.fillStyle = 'rgba(240, 185, 11, 0.14)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240, 185, 11, 0.45)';
+    ctx.stroke();
+    ctx.fillStyle = '#F0B90B';
+    ctx.fillText(rankStr, 259, heroTop + 11);
+  }
+
+  // Massive Return %
+  ctx.fillStyle = accentColor;
+  ctx.font = `700 84px ${fontMono}`;
+  ctx.fillText(formatPct(stats.returnPct), 52, heroTop + 106);
+
+  // Net PnL & Final Equity
+  ctx.fillStyle = '#E5E9F0';
+  ctx.font = `600 18px ${fontMono}`;
+  ctx.fillText(
+    `NET PNL ${formatUSDT(stats.netPnl, true)} USDT`,
+    56,
+    heroTop + 148
+  );
+
+  ctx.fillStyle = '#8A93A2';
+  ctx.font = `500 14px ${fontMono}`;
+  ctx.fillText(
+    `FINAL EQUITY ${formatUSDT(stats.finalEquity)} USDT  ·  INIT ${formatUSDT(session.initialCapital)} USDT`,
+    56,
+    heroTop + 178
+  );
+
+  // Session Name & Clock
+  ctx.fillStyle = '#D5DCE6';
+  ctx.font = `600 16px ${fontSans}`;
+  ctx.fillText(truncateText(ctx, sessionTitle, 520), 56, heroTop + 224);
+
+  ctx.fillStyle = '#6D7685';
+  ctx.font = `500 12px ${fontMono}`;
+  ctx.fillText(
+    `WINDOW ${formatUTC(session.startTime)}  ->  ${formatUTC(session.currentClock)} UTC`,
+    56,
+    heroTop + 248
+  );
+
+  // Right: Equity Curve Panel
+  const chartX = 636;
+  const chartY = 148;
+  const chartW = W - 56 - chartX;
+  const chartH = 264;
+
+  drawRoundedRect(ctx, chartX, chartY, chartW, chartH, 3);
+  ctx.fillStyle = '#0E1015';
+  ctx.fill();
+  ctx.strokeStyle = '#1F242D';
+  ctx.stroke();
+
+  ctx.fillStyle = '#7F8896';
+  ctx.font = `600 11px ${fontMono}`;
+  ctx.fillText('EQUITY CURVE (USDT)', chartX + 18, chartY + 26);
+
+  const pts = session.equityHistory;
+  const innerX = chartX + 20;
+  const innerY = chartY + 46;
+  const innerW = chartW - 40;
+  const innerH = chartH - 76;
+
+  let minEq = session.initialCapital;
+  let maxEq = session.initialCapital;
+  for (const p of pts) {
+    if (p.equity < minEq) minEq = p.equity;
+    if (p.equity > maxEq) maxEq = p.equity;
+  }
+  const span = Math.max(10, maxEq - minEq);
+
+  // Right header min/max range
+  const rangeStr = `${formatUSDT(minEq)} ~ ${formatUSDT(maxEq)}`;
+  ctx.fillStyle = '#6D7685';
+  ctx.font = `500 11px ${fontMono}`;
+  const rangeW = ctx.measureText(rangeStr).width;
+  ctx.fillText(rangeStr, chartX + chartW - 18 - rangeW, chartY + 26);
+
+  const toX = (i: number) =>
+    pts.length > 1 ? innerX + (i / (pts.length - 1)) * innerW : innerX;
+  const toY = (eq: number) =>
+    innerY + innerH - ((eq - minEq) / span) * innerH;
+
+  // Baseline dashed line
+  const baseY = toY(session.initialCapital);
+  ctx.save();
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = '#3A414E';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(innerX, baseY);
+  ctx.lineTo(innerX + innerW, baseY);
+  ctx.stroke();
+  ctx.restore();
+
+  if (pts.length >= 2) {
+    // Area fill under curve
+    const grad = ctx.createLinearGradient(0, innerY, 0, innerY + innerH);
+    grad.addColorStop(
+      0,
+      isPositive ? 'rgba(0, 208, 132, 0.22)' : 'rgba(255, 77, 94, 0.22)'
+    );
+    grad.addColorStop(1, 'rgba(14, 16, 21, 0)');
+
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      const px = toX(idx);
+      const py = toY(p.equity);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.lineTo(toX(pts.length - 1), innerY + innerH);
+    ctx.lineTo(toX(0), innerY + innerH);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Crisp stroke
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      const px = toX(idx);
+      const py = toY(p.equity);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 2.6;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Terminal dot
+    const lastX = toX(pts.length - 1);
+    const lastY = toY(pts[pts.length - 1].equity);
+    ctx.beginPath();
+    ctx.arc(lastX, lastY, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = accentColor;
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#5B6372';
+    ctx.font = `500 12px ${fontSans}`;
+    ctx.fillText('净值曲线待成交后生成', innerX + 12, innerY + innerH / 2);
+  }
+
+  // 4. 4-Column Discipline KPI Strip
+  const kpiTop = 446;
+  const kpiGap = 14;
+  const kpiTotalW = W - 112;
+  const kpiW = (kpiTotalW - kpiGap * 3) / 4;
+  const kpiH = 116;
+
+  const payoffLabel = Number.isFinite(stats.payoffRatio)
+    ? `${stats.payoffRatio.toFixed(2)} : 1`
+    : '∞';
+
+  const kpiCards = [
+    {
+      label: 'MAX DRAWDOWN / 最大回撤',
+      value: `-${stats.maxDrawdownPct.toFixed(2)}%`,
+      sub: '风控稳定性核心指标',
+      color: '#FF4D5E',
+    },
+    {
+      label: 'WIN RATE / 平仓胜率',
+      value: `${stats.winRatePct.toFixed(1)}%`,
+      sub: `${stats.winCount} 胜 / ${stats.lossCount} 负 (${stats.closedTradeCount} 笔)`,
+      color: '#F2F4F7',
+    },
+    {
+      label: 'PAYOFF RATIO / 盈亏比',
+      value: payoffLabel,
+      sub: `均盈 ${formatUSDT(stats.avgWin)} / 均亏 ${formatUSDT(stats.avgLoss)}`,
+      color: '#F2F4F7',
+    },
+    {
+      label: 'EXECUTIONS / 成交与磨损',
+      value: `${stats.totalExecutions} 笔`,
+      sub: `累计手续费 ${formatUSDT(stats.totalFees)} USDT`,
+      color: '#F0B90B',
+    },
+  ];
+
+  kpiCards.forEach((card, idx) => {
+    const cx = 56 + idx * (kpiW + kpiGap);
+    drawRoundedRect(ctx, cx, kpiTop, kpiW, kpiH, 3);
+    ctx.fillStyle = '#0E1015';
+    ctx.fill();
+    ctx.strokeStyle = '#1F242D';
+    ctx.stroke();
+
+    ctx.fillStyle = '#7F8896';
+    ctx.font = `600 10.5px ${fontMono}`;
+    ctx.fillText(card.label, cx + 18, kpiTop + 28);
+
+    ctx.fillStyle = card.color;
+    ctx.font = `700 28px ${fontMono}`;
+    ctx.fillText(card.value, cx + 18, kpiTop + 68);
+
+    ctx.fillStyle = '#6D7685';
+    ctx.font = `500 11.5px ${fontSans}`;
+    ctx.fillText(truncateText(ctx, card.sub, kpiW - 36), cx + 18, kpiTop + 96);
+  });
+
+  // 5. Footer Band
+  ctx.strokeStyle = '#1C2028';
+  ctx.beginPath();
+  ctx.moveTo(56, 594.5);
+  ctx.lineTo(W - 56, 594.5);
+  ctx.stroke();
+
+  ctx.fillStyle = '#7F8896';
+  ctx.font = `500 12px ${fontMono}`;
+  ctx.fillText(
+    'DISCIPLINED POSITION MANAGEMENT · HISTORICAL MARKET REPLAY',
+    56,
+    626
+  );
+
+  const urlText = 'tradertrain.vercel.app';
+  ctx.fillStyle = '#F2F4F7';
+  ctx.font = `700 14px ${fontMono}`;
+  const urlW = ctx.measureText(urlText).width;
+  ctx.fillText(urlText, W - 56 - urlW, 626);
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error('生成战绩分享图失败'));
+    }, 'image/png');
+  });
+}
+
+export function downloadShareBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+export async function copyImageBlobToClipboard(blob: Blob): Promise<boolean> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.clipboard ||
+    typeof navigator.clipboard.write !== 'function' ||
+    typeof ClipboardItem === 'undefined'
+  ) {
+    return false;
+  }
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.clipboard) return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
