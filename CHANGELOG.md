@@ -2,6 +2,31 @@
 
 All notable changes to **Trader Trainer** will be documented in this file.
 
+## [0.2.0] - 2026-12-16
+
+Multi-asset expansion (**Spot Gold `XAUUSD`** & **Nasdaq 100 `US100`**), TradingView-grade on-chart order interaction, Risk-Reward (`R:R`) drawing tool, and realistic non-24/7 weekend close/gap execution.
+
+### Added
+- **Multi-Asset Support (`BTCUSDT` · `XAUUSD` · `US100`)**:
+  - New Vercel Serverless proxy (`/api/market-data`) decoding Dukascopy `.bi5` LZMA historical 1m/1h/1d feeds (`lzma-purejs`) with automatic era price-divisor calibration, zero-volume placeholder filtering, Vercel Edge CDN immutable caching (`s-maxage=31536000`), and browser IndexedDB caching.
+  - 3-instrument launcher selector + **8 new Gold & Nasdaq 100 Historic Campaigns** (`2020 COVID Flush`, `2022 Geopolitical Gold Spike`, `2023 SVB Breakout`, `2024 $2,400 ATH`, `2020 US Circuit Breakers`, `2022 Oct CPI Reversal`, `2023 NVDA AI Squeeze`, `2024 Yen Carry Black Monday`).
+  - Dynamic asset precision (`2` decimals for Gold, `1` for BTC/US100) and multi-asset filtering (`BTCUSDT` / `XAUUSD` / `US100`) on the Neon Postgres Global Leaderboard.
+- **TradingView-Style Draggable On-Chart Pills**:
+  - Interactive segmented pills directly on chart price lines for **Position Entry** (live PnL), **TP**, **SL**, and **Open Limit Orders** (opening & Reduce-Only closes), supporting vertical drag-to-modify with live PnL preview, validation/snap-back, anti-overlap staggering, and one-click `×` cancel/clear.
+- **Long / Short Risk-Reward (`R:R`) Position Tool**:
+  - Cross-timeframe (`5m–1w`) green/red R:R position planner with independently draggable TP, SL, Entry, width, and body handles, plus floating `Flip L/S`, `Fill Order` (auto-loads Entry + TP/SL into Order Panel), and `Delete`.
+- **Order Panel Notional `USD/USDT ↔ Base Unit` Switcher**:
+  - Inline `[ USDT | BTC ]` / `[ USD | oz ]` / `[ USD | US100 ]` sizing toggle with automatic quantity conversion and `25% / 50% / 75% / 100%` support.
+- **Non-24/7 Market Hours, Friday Risk Alarm & Monday Gap Execution**:
+  - Silent skip of daily 1-hour weekday rollover pauses.
+  - Centered auto-pausing **Friday Session Alarm Modal** right at Friday market open (~21h ahead of weekend close) so traders have ample reaction time even at `1s = 1h` speed.
+  - Blocking **Weekend Close Confirmation Modal** at Friday close (no last-second bailout/close button; orders locked while closed) and true Monday open gap-through-SL/TP/Liq/Limit execution at `bar.open`.
+- **In-Terminal ZH/EN Language Switcher**:
+  - Compact `中 | EN` toggle in the trading terminal top bar for instant bilingual switching mid-session.
+
+### Fixed
+- Locked desktop terminal top bar to a stable single row (`flex-wrap: nowrap`, fixed Play/Pause width, `tabular-nums` account stats) to eliminate 1-row/2-row layout jumping between paused and playing states.
+
 ## [0.1.0] - 2026-12-15
 
 Initial public release of **Trader Trainer** — Zero-Lookahead Historical Market Replay & Trading Discipline Terminal.
