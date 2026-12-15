@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Award, Check, Crosshair, Download, Edit3, RotateCcw, Trophy, Upload, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Award, Check, Crosshair, Download, Edit3, Image as ImageIcon, RotateCcw, Trophy, Upload, X } from 'lucide-react';
 import { computeSessionAnalytics } from '../engine/analytics';
 import {
   loadSavedUsername,
@@ -45,8 +45,15 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
   const [submittingLb, setSubmittingLb] = useState<boolean>(false);
   const [lbError, setLbError] = useState<string | null>(null);
   const [lbResult, setLbResult] = useState<{ rank: number; totalCount: number } | null>(null);
-  const [savingCard, setSavingCard] = useState<boolean>(false);
+  const [generatingCard, setGeneratingCard] = useState<boolean>(false);
+  const [cardPreview, setCardPreview] = useState<{ blob: Blob; url: string; filename: string } | null>(null);
   const [savedCardOk, setSavedCardOk] = useState<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      if (cardPreview) URL.revokeObjectURL(cardPreview.url);
+    };
+  }, [cardPreview]);
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,9 +67,10 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
     [session, markPrice]
   );
 
-  const handleSaveCardImage = async () => {
-    if (savingCard) return;
-    setSavingCard(true);
+  const handleOpenCardPreview = async () => {
+    if (generatingCard) return;
+    setGeneratingCard(true);
+    setSavedCardOk(false);
     try {
       const blob = await generateShareCardBlob({
         session,
@@ -74,12 +82,30 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
         lang,
       });
       const pctTag = `${stats.returnPct >= 0 ? 'plus' : 'minus'}${Math.abs(stats.returnPct).toFixed(1)}pct`;
-      downloadShareBlob(blob, `trader-trainer-btc-${pctTag}.png`);
-      setSavedCardOk(true);
-      setTimeout(() => setSavedCardOk(false), 2000);
+      const filename = `trader-trainer-btc-${pctTag}.png`;
+      const url = URL.createObjectURL(blob);
+      setCardPreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev.url);
+        return { blob, url, filename };
+      });
     } finally {
-      setSavingCard(false);
+      setGeneratingCard(false);
     }
+  };
+
+  const handleCloseCardPreview = () => {
+    setCardPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+    setSavedCardOk(false);
+  };
+
+  const handleDownloadPreviewCard = () => {
+    if (!cardPreview) return;
+    downloadShareBlob(cardPreview.blob, cardPreview.filename);
+    setSavedCardOk(true);
+    setTimeout(() => setSavedCardOk(false), 2000);
   };
 
   const durationDays = Math.max(
@@ -157,14 +183,16 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
           <div className="settlement-header-actions">
             <button
               type="button"
-              className={`save-card-btn ${savedCardOk ? 'saved' : ''}`}
-              onClick={handleSaveCardImage}
-              disabled={savingCard}
-              title={tr('保存本局战绩图到本地', 'Save battle card PNG')}
+              className="save-card-btn"
+              onClick={handleOpenCardPreview}
+              disabled={generatingCard}
+              title={tr('生成本局高清战绩图', 'Generate battle card PNG')}
             >
-              {savedCardOk ? <Check size={13} /> : <Download size={13} />}
+              <ImageIcon size={13} />
               <span>
-                {savedCardOk ? tr('已保存', 'Saved') : tr('保存战绩图', 'Save Card')}
+                {generatingCard
+                  ? tr('生成中...', 'Generating...')
+                  : tr('生成战绩图', 'Generate Card')}
               </span>
             </button>
             <ShareResultButton
@@ -455,6 +483,66 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Battle Card Preview Modal: View generated PNG -> Save Locally OR Share */}
+      {cardPreview && (
+        <div
+          className="card-preview-backdrop"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleCloseCardPreview();
+          }}
+        >
+          <div className="card-preview-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="card-preview-header">
+              <strong>{tr('战绩图预览', 'Battle Card Preview')}</strong>
+              <button
+                type="button"
+                className="icon-close-btn"
+                onClick={handleCloseCardPreview}
+                title={tr('关闭预览', 'Close preview')}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="card-preview-frame">
+              <img
+                src={cardPreview.url}
+                alt={tr('Trader Trainer 战绩卡', 'Trader Trainer Battle Card')}
+                className="card-preview-img"
+              />
+            </div>
+
+            <div className="card-preview-actions">
+              <button
+                type="button"
+                className={`primary-btn ${savedCardOk ? 'card-saved-ok' : ''}`}
+                onClick={handleDownloadPreviewCard}
+              >
+                {savedCardOk ? <Check size={14} /> : <Download size={14} />}
+                <span>
+                  {savedCardOk
+                    ? tr('已保存到本地', 'Saved')
+                    : tr('保存到本地', 'Save Image')}
+                </span>
+              </button>
+
+              <ShareResultButton
+                session={session}
+                stats={stats}
+                sessionTitle={nameInput.trim() || session.name}
+                username={username.trim() || undefined}
+                rank={lbResult?.rank}
+                totalRanked={lbResult?.totalCount}
+                variant="button"
+                label={tr('分享', 'Share')}
+                title={tr('分享到社交平台', 'Share to social platforms')}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

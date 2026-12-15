@@ -21,7 +21,8 @@ interface ShareResultButtonProps {
   username?: string;
   rank?: number;
   totalRanked?: number;
-  variant?: 'modal' | 'table';
+  variant?: 'modal' | 'table' | 'button';
+  label?: string;
   title?: string;
 }
 
@@ -36,6 +37,7 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
   rank,
   totalRanked,
   variant = 'modal',
+  label,
   title = '分享战绩',
 }) => {
   const { lang, tr } = useI18n();
@@ -208,7 +210,9 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
   const btnClass =
     variant === 'table'
       ? `arch-share-btn ${open ? 'active' : ''}`
-      : `icon-share-btn ${open ? 'active' : ''}`;
+      : variant === 'button'
+        ? `share-labeled-btn ${open ? 'active' : ''}`
+        : `icon-share-btn ${open ? 'active' : ''}`;
 
   return (
     <>
@@ -221,7 +225,8 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
         aria-label={title}
         aria-expanded={open}
       >
-        <Share2 size={variant === 'table' ? 13 : 16} />
+        <Share2 size={variant === 'table' ? 13 : variant === 'button' ? 14 : 16} />
+        {variant === 'button' && <span>{label ?? tr('分享', 'Share')}</span>}
       </button>
 
       {open &&
