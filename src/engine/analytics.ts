@@ -77,3 +77,28 @@ export function computeSessionAnalytics(
     totalFees,
   };
 }
+
+/**
+ * Computes analytics for a saved archive without needing live 1m kline data loaded.
+ * Uses the latest recorded equity history point (matching the archive table readout).
+ */
+export function computeArchiveAnalytics(session: ReplaySession): SessionAnalytics {
+  const approxMark =
+    session.trades[session.trades.length - 1]?.price ??
+    session.position?.entryPrice ??
+    0;
+  const base = computeSessionAnalytics(session, approxMark);
+  const lastEq =
+    session.equityHistory[session.equityHistory.length - 1]?.equity ??
+    session.walletBalance;
+  const netPnl = lastEq - session.initialCapital;
+  const returnPct =
+    session.initialCapital > 0 ? (netPnl / session.initialCapital) * 100 : 0;
+
+  return {
+    ...base,
+    finalEquity: lastEq,
+    netPnl,
+    returnPct,
+  };
+}

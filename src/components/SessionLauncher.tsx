@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Trash2 } from 'lucide-react';
+import { loadSavedUsername } from '../data/leaderboardService';
 import { SCENARIO_PRESETS } from '../data/scenarios';
+import { computeArchiveAnalytics } from '../engine/analytics';
 import {
   ReplaySession,
   ScenarioPreset,
@@ -8,6 +10,7 @@ import {
 } from '../types/trading';
 import { formatPct, formatUSDT, formatUTC } from '../utils/format';
 import { BrandLogo } from './BrandLogo';
+import { ShareResultButton } from './ShareResultButton';
 
 interface SessionLauncherProps {
   savedSessions: ReplaySession[];
@@ -101,6 +104,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
   const [selectedYear, setSelectedYear] = useState<YearChoice>('ALL');
   const [durationDays, setDurationDays] = useState<number>(7);
   const [selectedPreset, setSelectedPreset] = useState<ScenarioPreset>(SCENARIO_PRESETS[5]);
+  const savedUsername = useMemo(() => loadSavedUsername(), []);
 
   const handleEnter = (e: React.FormEvent) => {
     e.preventDefault();
@@ -317,12 +321,9 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                       100,
                       Math.max(0, ((s.currentClock - s.startTime) / totalSpan) * 100)
                     );
-                    const lastEq =
-                      s.equityHistory[s.equityHistory.length - 1]?.equity ?? s.walletBalance;
-                    const retPct =
-                      s.initialCapital > 0
-                        ? ((lastEq - s.initialCapital) / s.initialCapital) * 100
-                        : 0;
+                    const archiveStats = computeArchiveAnalytics(s);
+                    const lastEq = archiveStats.finalEquity;
+                    const retPct = archiveStats.returnPct;
 
                     return (
                       <tr key={s.id}>
@@ -354,6 +355,14 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                           >
                             {s.status === 'COMPLETED' ? '复盘' : '继续'}
                           </button>
+                          <ShareResultButton
+                            session={s}
+                            stats={archiveStats}
+                            sessionTitle={s.name}
+                            username={savedUsername || undefined}
+                            variant="table"
+                            title="分享此存档战绩"
+                          />
                           <button
                             type="button"
                             className="arch-del-btn"

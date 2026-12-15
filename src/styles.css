@@ -4448,6 +4448,38 @@ input {
   gap: 8px;
 }
 
+.share-popover-fixed {
+  position: fixed;
+  right: auto;
+  z-index: 2000;
+}
+
+.arch-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  padding: 4px 6px;
+  border-radius: 2px;
+  cursor: pointer;
+  vertical-align: middle;
+  margin-right: 4px;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.arch-share-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.arch-share-btn.active {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  border-color: var(--text-primary);
+}
+
 .share-popover-head {
   display: flex;
   align-items: center;

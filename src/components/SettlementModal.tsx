@@ -1,18 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Award,
-  Check,
-  Copy,
-  Crosshair,
-  Download,
-  Edit3,
-  ExternalLink,
-  RotateCcw,
-  Share2,
-  Trophy,
-  Upload,
-  X,
-} from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Award, Check, Crosshair, Edit3, RotateCcw, Trophy, Upload, X } from 'lucide-react';
 import { computeSessionAnalytics } from '../engine/analytics';
 import {
   loadSavedUsername,
@@ -26,15 +13,7 @@ import {
   formatUTC,
   tradeActionLabel,
 } from '../utils/format';
-import {
-  buildShareCopy,
-  copyImageBlobToClipboard,
-  copyTextToClipboard,
-  downloadShareBlob,
-  generateShareCardBlob,
-  PRODUCT_NAME,
-  PRODUCT_URL,
-} from '../utils/shareCard';
+import { ShareResultButton } from './ShareResultButton';
 
 interface SettlementModalProps {
   session: ReplaySession;
@@ -64,13 +43,6 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
   const [lbError, setLbError] = useState<string | null>(null);
   const [lbResult, setLbResult] = useState<{ rank: number; totalCount: number } | null>(null);
 
-  // Silent share card & multi-platform share menu state
-  const [shareOpen, setShareOpen] = useState<boolean>(false);
-  const [shareBlob, setShareBlob] = useState<Blob | null>(null);
-  const [shareGenerating, setShareGenerating] = useState<boolean>(false);
-  const [shareNotice, setShareNotice] = useState<string | null>(null);
-  const shareBoxRef = useRef<HTMLDivElement | null>(null);
-
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nameInput.trim()) return;
@@ -82,145 +54,6 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
     () => computeSessionAnalytics(session, markPrice),
     [session, markPrice]
   );
-
-  const effectiveTitle = nameInput.trim() || session.name;
-
-  const sharePayload = useMemo(
-    () => ({
-      session,
-      stats,
-      sessionTitle: effectiveTitle,
-      username: username.trim() || undefined,
-      rank: lbResult?.rank,
-      totalRanked: lbResult?.totalCount,
-    }),
-    [session, stats, effectiveTitle, username, lbResult]
-  );
-
-  const shareCopy = useMemo(() => buildShareCopy(sharePayload), [sharePayload]);
-
-  const shareFilename = useMemo(() => {
-    const pctTag = `${stats.returnPct >= 0 ? 'plus' : 'minus'}${Math.abs(stats.returnPct).toFixed(1)}pct`;
-    return `trader-trainer-btc-${pctTag}.png`;
-  }, [stats.returnPct]);
-
-  const canNativeShare =
-    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-
-  // Invalidate cached offscreen PNG if user renames session, updates username, or submits rank
-  useEffect(() => {
-    setShareBlob(null);
-  }, [sharePayload]);
-
-  // Close share popover when clicking outside
-  useEffect(() => {
-    if (!shareOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (shareBoxRef.current && !shareBoxRef.current.contains(e.target as Node)) {
-        setShareOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [shareOpen]);
-
-  const ensureShareImageReady = async (): Promise<Blob | null> => {
-    if (shareBlob) return shareBlob;
-    setShareGenerating(true);
-    try {
-      const blob = await generateShareCardBlob(sharePayload);
-      setShareBlob(blob);
-      return blob;
-    } catch {
-      setShareNotice('战绩图生成失败，仍可继续分享文案');
-      return null;
-    } finally {
-      setShareGenerating(false);
-    }
-  };
-
-  const handleToggleShareMenu = () => {
-    const nextOpen = !shareOpen;
-    setShareOpen(nextOpen);
-    setShareNotice(null);
-    if (nextOpen && !shareBlob && !shareGenerating) {
-      void ensureShareImageReady();
-    }
-  };
-
-  const handleSharePlatform = async (
-    platform: 'twitter' | 'instagram' | 'threads' | 'telegram'
-  ) => {
-    // Open target platform synchronously before any await so browser popup blockers never block it
-    if (platform === 'twitter') {
-      const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareCopy)}`;
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } else if (platform === 'instagram') {
-      window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
-    } else if (platform === 'threads') {
-      const url = `https://www.threads.net/intent/post?text=${encodeURIComponent(shareCopy)}`;
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } else if (platform === 'telegram') {
-      const url = `https://t.me/share/url?url=${encodeURIComponent(PRODUCT_URL)}&text=${encodeURIComponent(shareCopy)}`;
-      window.open(url, '_blank', 'noopener,noreferrer');
-    }
-
-    const blob = await ensureShareImageReady();
-
-    if (platform === 'instagram') {
-      if (blob) downloadShareBlob(blob, shareFilename);
-      await copyTextToClipboard(shareCopy);
-      setShareNotice('战绩图已保存、文案已复制，前往 Instagram 上传图片并粘贴文案即可');
-      return;
-    }
-
-    if (blob) {
-      downloadShareBlob(blob, shareFilename);
-      const copiedImg = await copyImageBlobToClipboard(blob);
-      const nameMap = { twitter: 'X', threads: 'Threads', telegram: 'Telegram' };
-      setShareNotice(
-        copiedImg
-          ? `战绩图已复制并保存，在 ${nameMap[platform]} 输入框按 ⌘V / Ctrl+V 即可贴图`
-          : `战绩图已自动保存至下载目录，可直接拖入 ${nameMap[platform]} 发帖`
-      );
-    } else {
-      setShareNotice('已跳转分享页并预填产品与战绩文案');
-    }
-  };
-
-  const handleNativeShare = async () => {
-    const blob = await ensureShareImageReady();
-    try {
-      const shareData: ShareData = {
-        title: `${PRODUCT_NAME} 复盘战绩`,
-        text: shareCopy,
-        url: PRODUCT_URL,
-      };
-      if (blob && typeof File !== 'undefined') {
-        const file = new File([blob], shareFilename, { type: 'image/png' });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          shareData.files = [file];
-        }
-      }
-      await navigator.share(shareData);
-      setShareNotice('已调起系统分享面板');
-    } catch {
-      // User cancelled native share sheet
-    }
-  };
-
-  const handleCopyCaptionOnly = async () => {
-    const ok = await copyTextToClipboard(shareCopy);
-    setShareNotice(ok ? '已复制战绩文案与产品链接' : '浏览器禁止剪贴板写入，请重试');
-  };
-
-  const handleDownloadCardOnly = async () => {
-    const blob = await ensureShareImageReady();
-    if (blob) {
-      downloadShareBlob(blob, shareFilename);
-      setShareNotice('战绩图已保存至本地下载目录');
-    }
-  };
 
   const durationDays = Math.max(
     1,
@@ -295,132 +128,16 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
             </div>
           </div>
           <div className="settlement-header-actions">
-            <div className="share-menu-anchor" ref={shareBoxRef}>
-              <button
-                type="button"
-                className={`icon-share-btn ${shareOpen ? 'active' : ''}`}
-                onClick={handleToggleShareMenu}
-                title="分享本局战绩"
-                aria-label="分享本局战绩"
-                aria-expanded={shareOpen}
-              >
-                <Share2 size={16} />
-              </button>
-
-              {shareOpen && (
-                <div className="share-popover" role="menu">
-                  <div className="share-popover-head">
-                    <span>分享战绩</span>
-                    <small className={shareBlob ? 'ready' : ''}>
-                      {shareGenerating ? '正在静默生成战绩图...' : shareBlob ? '战绩图已就绪' : '自动生成战绩图'}
-                    </small>
-                  </div>
-
-                  <div className="share-platform-list">
-                    <button
-                      type="button"
-                      className="share-platform-item"
-                      onClick={() => handleSharePlatform('twitter')}
-                    >
-                      <span className="share-platform-icon" aria-hidden="true">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                        </svg>
-                      </span>
-                      <span className="share-platform-meta">
-                        <strong>X (Twitter)</strong>
-                        <small>跳转发帖 · 预填文案 + 自动备好战绩图</small>
-                      </span>
-                      <ExternalLink size={12} className="share-ext-icon" />
-                    </button>
-
-                    <button
-                      type="button"
-                      className="share-platform-item"
-                      onClick={() => handleSharePlatform('instagram')}
-                    >
-                      <span className="share-platform-icon" aria-hidden="true">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-                          <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                          <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-                        </svg>
-                      </span>
-                      <span className="share-platform-meta">
-                        <strong>Instagram</strong>
-                        <small>保存战绩图 + 复制文案并跳转</small>
-                      </span>
-                      <ExternalLink size={12} className="share-ext-icon" />
-                    </button>
-
-                    <button
-                      type="button"
-                      className="share-platform-item"
-                      onClick={() => handleSharePlatform('threads')}
-                    >
-                      <span className="share-platform-icon" aria-hidden="true">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <circle cx="12" cy="12" r="4" />
-                          <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94" />
-                        </svg>
-                      </span>
-                      <span className="share-platform-meta">
-                        <strong>Threads</strong>
-                        <small>跳转发帖 · 预填文案 + 自动备好战绩图</small>
-                      </span>
-                      <ExternalLink size={12} className="share-ext-icon" />
-                    </button>
-
-                    <button
-                      type="button"
-                      className="share-platform-item"
-                      onClick={() => handleSharePlatform('telegram')}
-                    >
-                      <span className="share-platform-icon" aria-hidden="true">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M22 2L11 13" />
-                          <path d="M22 2L15 22L11 13L2 9L22 2Z" />
-                        </svg>
-                      </span>
-                      <span className="share-platform-meta">
-                        <strong>Telegram</strong>
-                        <small>跳转分享 · 预填文案 + 自动备好战绩图</small>
-                      </span>
-                      <ExternalLink size={12} className="share-ext-icon" />
-                    </button>
-
-                    {canNativeShare && (
-                      <button
-                        type="button"
-                        className="share-platform-item"
-                        onClick={handleNativeShare}
-                      >
-                        <span className="share-platform-icon" aria-hidden="true">
-                          <Share2 size={14} />
-                        </span>
-                        <span className="share-platform-meta">
-                          <strong>系统分享（附带原图）</strong>
-                          <small>直接带图分享至微信、隔空投送等</small>
-                        </span>
-                        <ExternalLink size={12} className="share-ext-icon" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="share-util-row">
-                    <button type="button" onClick={handleCopyCaptionOnly}>
-                      <Copy size={12} /> 复制文案
-                    </button>
-                    <button type="button" onClick={handleDownloadCardOnly}>
-                      <Download size={12} /> 保存战绩图
-                    </button>
-                  </div>
-
-                  {shareNotice && <div className="share-popover-notice">{shareNotice}</div>}
-                </div>
-              )}
-            </div>
-
+            <ShareResultButton
+              session={session}
+              stats={stats}
+              sessionTitle={nameInput.trim() || session.name}
+              username={username.trim() || undefined}
+              rank={lbResult?.rank}
+              totalRanked={lbResult?.totalCount}
+              variant="modal"
+              title="分享本局战绩"
+            />
             <button className="icon-close-btn" onClick={onCloseModal} title="关闭弹窗继续回看图表">
               <X size={18} />
             </button>
