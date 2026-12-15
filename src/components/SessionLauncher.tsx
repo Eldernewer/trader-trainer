@@ -191,8 +191,8 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
           </div>
           <h1>
             {tr(
-              '在真实历史行情里，打磨盘感与执行力。',
-              'Sharpen execution & discipline on real historical markets.'
+              '穿越回真实历史行情，百炼成钢。',
+              'Step back into real historical markets. Forge steel discipline.'
             )}
           </h1>
           <p>
