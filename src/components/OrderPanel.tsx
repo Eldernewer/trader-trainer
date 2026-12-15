@@ -64,7 +64,6 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   const [tpStr, setTpStr] = useState<string>('');
   const [slStr, setSlStr] = useState<string>('');
   const [reduceOnly, setReduceOnly] = useState<boolean>(false);
-  const [showModeHelp, setShowModeHelp] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const marginMode: MarginMode = session.marginMode ?? 'ISOLATED';
@@ -196,28 +195,20 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
           >
             全仓
           </button>
-          <button
-            type="button"
-            className="mode-help-icon"
-            title="查看逐仓与全仓区别"
-            onClick={() => setShowModeHelp((v) => !v)}
-          >
+          <span className="mode-help-trigger" tabIndex={0} aria-label="查看逐仓与全仓区别">
             <HelpCircle size={13} />
-          </button>
+            <div className="margin-help-tooltip" role="tooltip">
+              <div>
+                <b>逐仓 (Isolated)</b>：仅锁定本单保证金，极端行情强平时<b>最多只亏光本单保证金</b>，不影响账户其余余额。
+              </div>
+              <div>
+                <b>全仓 (Cross)</b>：账户全部可用余额共享抗风险，轻仓时强平价更远，但若不设止损死扛到底，强平会<b>亏光全部账户余额</b>。
+              </div>
+            </div>
+          </span>
         </div>
         <span className="fee-hint-tag">Maker 0.02% / Taker 0.05%</span>
       </div>
-
-      {showModeHelp && (
-        <div className="margin-help-card">
-          <div>
-            <b>逐仓 (Isolated)</b>：仅锁定本单保证金，极端行情强平时<b>最多只亏光本单保证金</b>，不影响账户其余余额。
-          </div>
-          <div>
-            <b>全仓 (Cross)</b>：账户全部可用余额共享抗风险，轻仓时强平价更远，但若不设止损死扛到底，强平会<b>亏光全部账户余额</b>。
-          </div>
-        </div>
-      )}
 
       {/* Leverage Selector */}
       <div className="leverage-section">
