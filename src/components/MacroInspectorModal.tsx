@@ -130,9 +130,9 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
 
     if (activeAsset === 'FED') {
       const areaSeries = chart.addAreaSeries({
-        lineColor: '#f0b90b',
-        topColor: 'rgba(240, 185, 11, 0.28)',
-        bottomColor: 'rgba(240, 185, 11, 0.02)',
+        lineColor: '#d5dce6',
+        topColor: 'rgba(213, 220, 230, 0.22)',
+        bottomColor: 'rgba(213, 220, 230, 0.02)',
         lineWidth: 2,
         priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
       });
@@ -171,7 +171,7 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
       const ema20 = calculateEMA(bars, 20);
       if (ema20.length > 0) {
         const line = chart.addLineSeries({
-          color: '#f0b90b',
+          color: '#94a3b8',
           lineWidth: 1,
           title: 'EMA20',
           priceLineVisible: false,

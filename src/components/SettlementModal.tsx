@@ -263,7 +263,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
 
           <div className="kpi-card">
             <small>累计手续费磨损</small>
-            <strong className="text-warn">{formatUSDT(stats.totalFees)} USDT</strong>
+            <strong>{formatUSDT(stats.totalFees)} USDT</strong>
             <span>共执行 {stats.totalExecutions} 次开平仓成交</span>
           </div>
         </div>
@@ -293,7 +293,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
               <path
                 d={chartGeom.path}
                 fill="none"
-                stroke={stats.netPnl >= 0 ? '#0ecb81' : '#f6465d'}
+                stroke={stats.netPnl >= 0 ? '#00d084' : '#f04452'}
                 strokeWidth={2.2}
               />
             </svg>

@@ -98,7 +98,7 @@ export const MobileMacroNewsBanners: React.FC<MobileMacroNewsBannersProps> = ({
         {snapshots.map((item) => {
           const pulse = pulseMap[item.id];
           const valTone = item.isRate
-            ? 'text-warn'
+            ? 'text-muted'
             : item.changePct >= 0
               ? 'text-up'
               : 'text-down';

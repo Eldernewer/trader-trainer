@@ -239,11 +239,11 @@ export async function generateShareCardBlob(input: ShareCardInput): Promise<Blob
     ctx.font = `700 11.5px ${fontMono}`;
     const rw = ctx.measureText(rankStr).width + 18;
     drawRoundedRect(ctx, 250, heroTop - 4, rw, 22, 2);
-    ctx.fillStyle = 'rgba(240, 185, 11, 0.14)';
+    ctx.fillStyle = '#F2F4F7';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(240, 185, 11, 0.45)';
+    ctx.strokeStyle = '#F2F4F7';
     ctx.stroke();
-    ctx.fillStyle = '#F0B90B';
+    ctx.fillStyle = '#090A0C';
     ctx.fillText(rankStr, 259, heroTop + 11);
   }
 
@@ -418,7 +418,7 @@ export async function generateShareCardBlob(input: ShareCardInput): Promise<Blob
       label: 'EXECUTIONS / 成交与磨损',
       value: `${stats.totalExecutions} 笔`,
       sub: `累计手续费 ${formatUSDT(stats.totalFees)} USDT`,
-      color: '#F0B90B',
+      color: '#F2F4F7',
     },
   ];
 

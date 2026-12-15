@@ -136,10 +136,10 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
         {snapshots.map((item) => {
           const spark = buildSparklinePath(item.sparkline);
           const strokeColor = item.isRate
-            ? '#f0b90b'
+            ? '#cbd5e1'
             : item.changePct >= 0
-              ? '#0ecb81'
-              : '#f6465d';
+              ? '#00d084'
+              : '#f04452';
           const pulse = pulseMap[item.id];
 
           return (
@@ -182,7 +182,7 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
                 <small
                   className={
                     item.isRate
-                      ? 'text-warn'
+                      ? 'text-muted'
                       : item.changePct >= 0
                         ? 'text-up'
                         : 'text-down'

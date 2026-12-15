@@ -193,7 +193,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                         <b>{formatPct(item.returnPct)}</b>
                       </td>
                       <td className="text-down">-{item.maxDrawdownPct.toFixed(2)}%</td>
-                      <td className="text-warn">{item.calmarScore.toFixed(2)}</td>
+                      <td className="mono-cell">{item.calmarScore.toFixed(2)}</td>
                       <td>
                         {item.winRatePct.toFixed(1)}% ({item.closedTradeCount}笔)
                       </td>

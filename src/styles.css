@@ -4965,6 +4965,400 @@ input {
   overflow-y: visible;
 }
 
+.text-muted {
+  color: var(--text-muted) !important;
+}
+
+/* ================= SITE-WIDE SWISS PRECISION OBSIDIAN UNIFICATION =================
+   Eliminates all legacy Binance-yellow accents & bubbly radii across every modal,
+   terminal sub-panel, button, tab, input, resizer, and badge. */
+
+/* 1. Settlement Modal & Leaderboard Modal — Pure Monochrome Swiss Instrument */
+.settlement-modal,
+.leaderboard-modal,
+.macro-inspector-modal,
+.warmup-calendar-card,
+.mini-modal {
+  background: #0d1015;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+}
+
+.settlement-title {
+  color: var(--text-primary);
+}
+
+.settlement-title h2 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.settlement-rename-bar {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+}
+
+.settlement-rename-bar input {
+  border-radius: 2px;
+}
+
+.settlement-rename-bar input:focus,
+.lb-submit-form input:focus,
+.order-field input:focus,
+.mini-field input:focus,
+.tpsl-inputs input:focus,
+.lb-scenario-select:focus {
+  border-color: var(--text-primary);
+  outline: none;
+}
+
+.settlement-rename-bar button {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  border-radius: 2px;
+}
+
+.settlement-rename-bar button:hover {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-primary);
+}
+
+.settlement-rename-bar button.saved {
+  border-color: var(--up-green);
+  color: var(--up-green);
+  background: var(--up-green-bg);
+}
+
+.lb-submit-card {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+}
+
+.lb-submit-left {
+  color: var(--text-primary);
+}
+
+.lb-submit-form input,
+.lb-view-btn,
+.lb-refresh-btn,
+.lb-scenario-select {
+  border-radius: 2px;
+}
+
+.lb-submit-btn {
+  background: var(--text-primary);
+  border: 1px solid var(--text-primary);
+  color: var(--bg-primary);
+  border-radius: 2px;
+}
+
+.lb-submit-btn:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+.lb-view-btn:hover,
+.lb-refresh-btn:hover {
+  border-color: var(--text-primary);
+  color: var(--text-primary);
+}
+
+.kpi-card,
+.equity-curve-box,
+.fomc-history-box,
+.macro-chart-stage,
+.macro-insight-note,
+.full-news-wire-panel,
+.lb-table-scroll {
+  border-radius: 2px;
+  border-color: var(--border-subtle);
+}
+
+.kpi-card {
+  background: var(--bg-primary);
+}
+
+.secondary-btn {
+  border-radius: 2px;
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.secondary-btn:hover {
+  border-color: var(--text-primary);
+}
+
+.primary-btn {
+  background: var(--text-primary);
+  border: 1px solid var(--text-primary);
+  color: var(--bg-primary);
+  border-radius: 2px;
+}
+
+.primary-btn:hover {
+  background: #ffffff;
+}
+
+/* 2. Leaderboard Table Highlights & Rank Badges */
+.lb-my-row {
+  background: rgba(242, 244, 247, 0.05) !important;
+}
+
+.lb-mine-tag {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  border-radius: 2px;
+  font-weight: 700;
+}
+
+.lb-mode-pill {
+  border-radius: 2px;
+}
+
+.rank-badge.rank-1 {
+  color: var(--up-green);
+}
+
+.rank-badge.rank-2 {
+  color: var(--text-primary);
+}
+
+.rank-badge.rank-3 {
+  color: var(--text-secondary);
+}
+
+/* 3. Warmup Calendar Prompt & Start Guide */
+.warmup-calendar-card {
+  border-color: var(--border-strong);
+}
+
+.warmup-cal-header {
+  color: var(--text-primary);
+}
+
+.warmup-cal-hint {
+  border-radius: 2px;
+  border-color: var(--border-subtle);
+  background: var(--bg-primary);
+}
+
+/* 4. Macro Monitor Widget, Inspector Modal & Breaking News Popup */
+.macro-widget-title {
+  color: var(--text-primary);
+}
+
+.macro-expand-btn {
+  color: var(--text-secondary);
+  border-color: var(--border-strong);
+  border-radius: 2px;
+}
+
+.macro-expand-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.macro-tab-card {
+  border-radius: 2px;
+  background: var(--bg-primary);
+  border-color: var(--border-subtle);
+}
+
+.macro-tab-card.active {
+  border-color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.macro-tab-card.active .macro-tab-top strong,
+.macro-tab-card.active .macro-tab-name {
+  color: var(--text-primary);
+}
+
+.news-popup-toggle {
+  border-radius: 2px;
+}
+
+.news-popup-toggle.on {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.news-flash-row.latest {
+  background: rgba(242, 244, 247, 0.04);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+}
+
+.breaking-news-popup {
+  background: #0d1015;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+}
+
+.breaking-news-popup.urgent {
+  border-color: rgba(240, 68, 82, 0.55);
+}
+
+.breaking-label {
+  color: var(--text-primary);
+}
+
+.breaking-countdown-bar {
+  background: var(--text-primary);
+}
+
+.breaking-news-popup.urgent .breaking-countdown-bar {
+  background: var(--down-red);
+}
+
+.news-tag.tag-宏观,
+.news-tag.tag-政策 {
+  background: rgba(242, 244, 247, 0.1);
+  color: var(--text-primary);
+}
+
+.timeline-news-item {
+  border-radius: 2px;
+}
+
+/* 5. Terminal Workspace: Topbar, Order Panel, Bottom Account Panel, Mini Modals, Resizer */
+.settle-btn {
+  border-radius: 2px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  background: transparent;
+}
+
+.settle-btn:hover {
+  border-color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.settle-btn.done {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-primary);
+}
+
+.order-type-tabs {
+  border-radius: 2px;
+}
+
+.order-type-tabs button {
+  border-radius: 2px;
+}
+
+.order-type-tabs button.active {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  font-weight: 600;
+}
+
+.margin-mode-switcher {
+  border-radius: 2px;
+}
+
+.margin-mode-switcher button {
+  border-radius: 2px;
+}
+
+.mode-help-trigger:hover,
+.mode-help-trigger:focus {
+  color: var(--text-primary);
+}
+
+.margin-help-tooltip {
+  border-radius: 3px;
+  background: #0d1015;
+  border-color: var(--border-strong);
+}
+
+.inline-check input,
+.pop-check input {
+  accent-color: var(--text-primary);
+}
+
+.bottom-panel-tabs button.active {
+  color: var(--text-primary);
+  border-bottom-color: var(--text-primary);
+}
+
+.limit-close-btn {
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border-radius: 2px;
+}
+
+.limit-close-btn:hover {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-primary);
+}
+
+.table-inline-btn {
+  border-radius: 2px;
+}
+
+.table-inline-btn:hover {
+  border-color: var(--text-primary);
+  color: var(--text-primary);
+}
+
+.quick-price-chips button {
+  border-radius: 2px;
+  color: var(--text-secondary);
+  border-color: var(--border-strong);
+}
+
+.quick-price-chips button:hover {
+  color: var(--text-primary);
+  border-color: var(--text-primary);
+}
+
+.mini-modal-actions button,
+.mini-field input,
+.order-field input,
+.tpsl-inputs input {
+  border-radius: 2px;
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer.dragging {
+  background: rgba(242, 244, 247, 0.08);
+  border-left-color: var(--border-strong);
+}
+
+.sidebar-resizer:hover .sidebar-resizer-grip,
+.sidebar-resizer.dragging .sidebar-resizer-grip {
+  background: var(--text-primary);
+}
+
+.toast-item {
+  border-radius: 3px;
+}
+
+.toast-item.toast-warn {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* Mobile badges unified to Swiss Monochrome */
+.mobile-news-badge {
+  color: var(--text-primary);
+}
+
+.mobile-dock-badge {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+}
+
 /* ================= RESPONSIVE MOBILE BREAKPOINT (<= 900px) ================= */
 @media (max-width: 900px) {
   /* Full dynamic viewport height so iOS Safari bar never hides bottom trade dock */
