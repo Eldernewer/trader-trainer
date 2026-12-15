@@ -1,0 +1,212 @@
+export interface LeaderboardEntry {
+  id: string;
+  username: string;
+  mode: 'RANDOM' | 'SCENARIO';
+  scenarioId?: string;
+  sessionLabel: string;
+  durationDays: number;
+  returnPct: number;
+  netPnl: number;
+  maxDrawdownPct: number;
+  winRatePct: number;
+  payoffRatio: number;
+  closedTradeCount: number;
+  totalExecutions: number;
+  calmarScore: number;
+  submittedAt: number;
+}
+
+export type LeaderboardModeFilter = 'ALL' | 'RANDOM' | 'SCENARIO';
+export type LeaderboardSort = 'return' | 'calmar';
+export type LeaderboardStorageSource = 'redis' | 'memory' | 'local_preview';
+
+export interface LeaderboardQueryResult {
+  entries: LeaderboardEntry[];
+  totalCount: number;
+  storage: LeaderboardStorageSource;
+}
+
+export interface SubmitScorePayload {
+  id: string;
+  username: string;
+  mode: 'RANDOM' | 'SCENARIO';
+  scenarioId?: string;
+  sessionLabel: string;
+  durationDays: number;
+  returnPct: number;
+  netPnl: number;
+  maxDrawdownPct: number;
+  winRatePct: number;
+  payoffRatio: number;
+  closedTradeCount: number;
+  totalExecutions: number;
+}
+
+export interface SubmitScoreResult {
+  ok: boolean;
+  error?: string;
+  rank?: number;
+  totalCount?: number;
+  storage?: LeaderboardStorageSource;
+  entry?: LeaderboardEntry;
+}
+
+const USERNAME_KEY = 'trader_trainer_username_v1';
+const LOCAL_LB_KEY = 'trader_trainer_local_lb_v1';
+
+export function loadSavedUsername(): string {
+  try {
+    return localStorage.getItem(USERNAME_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveUsername(name: string): void {
+  try {
+    localStorage.setItem(USERNAME_KEY, name.trim());
+  } catch {
+    // ignore
+  }
+}
+
+function readLocalEntries(): LeaderboardEntry[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_LB_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as LeaderboardEntry[];
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalEntries(entries: LeaderboardEntry[]): void {
+  try {
+    localStorage.setItem(LOCAL_LB_KEY, JSON.stringify(entries.slice(0, 100)));
+  } catch {
+    // ignore
+  }
+}
+
+function sortEntries(entries: LeaderboardEntry[], sort: LeaderboardSort): LeaderboardEntry[] {
+  return [...entries].sort((a, b) => {
+    if (sort === 'calmar') {
+      if (b.calmarScore !== a.calmarScore) return b.calmarScore - a.calmarScore;
+      return b.returnPct - a.returnPct;
+    }
+    if (b.returnPct !== a.returnPct) return b.returnPct - a.returnPct;
+    return a.maxDrawdownPct - b.maxDrawdownPct;
+  });
+}
+
+export async function fetchLeaderboard(params: {
+  mode: LeaderboardModeFilter;
+  scenarioId?: string;
+  sort: LeaderboardSort;
+  limit?: number;
+}): Promise<LeaderboardQueryResult> {
+  const qs = new URLSearchParams({
+    mode: params.mode,
+    sort: params.sort,
+    limit: String(params.limit ?? 50),
+  });
+  if (params.scenarioId) qs.set('scenarioId', params.scenarioId);
+
+  try {
+    const resp = await fetch(`/api/leaderboard?${qs.toString()}`);
+    const ct = resp.headers.get('content-type') || '';
+    if (!resp.ok || !ct.includes('application/json')) {
+      throw new Error('Local dev or API unavailable');
+    }
+    const data = (await resp.json()) as {
+      ok: boolean;
+      entries: LeaderboardEntry[];
+      totalCount: number;
+      storage: 'redis' | 'memory';
+    };
+    if (!data.ok) throw new Error('API returned ok=false');
+    return {
+      entries: data.entries,
+      totalCount: data.totalCount,
+      storage: data.storage,
+    };
+  } catch {
+    // Local dev preview fallback when running Vite without Vercel Functions
+    let list = readLocalEntries();
+    if (params.mode === 'RANDOM') {
+      list = list.filter((e) => e.mode === 'RANDOM');
+    } else if (params.mode === 'SCENARIO') {
+      list = list.filter((e) => e.mode === 'SCENARIO');
+      if (params.scenarioId) {
+        list = list.filter((e) => e.scenarioId === params.scenarioId);
+      }
+    }
+    const sorted = sortEntries(list, params.sort).slice(0, params.limit ?? 50);
+    return {
+      entries: sorted,
+      totalCount: list.length,
+      storage: 'local_preview',
+    };
+  }
+}
+
+export async function submitLeaderboardScore(
+  payload: SubmitScorePayload
+): Promise<SubmitScoreResult> {
+  const cleanName = payload.username.replace(/[<>&"'`]/g, '').trim().slice(0, 20);
+  if (cleanName.length < 2) {
+    return { ok: false, error: '请输入 2~20 个字符的自定义用户名' };
+  }
+  if (payload.totalExecutions < 1) {
+    return { ok: false, error: '至少需要完成 1 笔成交才能提交上榜' };
+  }
+
+  saveUsername(cleanName);
+
+  try {
+    const resp = await fetch('/api/leaderboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload, username: cleanName }),
+    });
+    const ct = resp.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      throw new Error('API endpoint not hosted locally');
+    }
+    const data = (await resp.json()) as SubmitScoreResult;
+    if (!resp.ok || !data.ok) {
+      return { ok: false, error: data.error || '提交失败，请重试' };
+    }
+    return data;
+  } catch {
+    // Local Vite dev fallback so user can preview full submission & ranking locally before Vercel deploy
+    const calmarScore = Number(
+      (payload.returnPct / Math.max(1, payload.maxDrawdownPct)).toFixed(2)
+    );
+    const entry: LeaderboardEntry = {
+      ...payload,
+      username: cleanName,
+      returnPct: Number(payload.returnPct.toFixed(2)),
+      netPnl: Number(payload.netPnl.toFixed(2)),
+      maxDrawdownPct: Number(payload.maxDrawdownPct.toFixed(2)),
+      winRatePct: Number(payload.winRatePct.toFixed(1)),
+      payoffRatio: Number.isFinite(payload.payoffRatio)
+        ? Number(Math.min(99.99, payload.payoffRatio).toFixed(2))
+        : 0,
+      calmarScore,
+      submittedAt: Date.now(),
+    };
+    const existing = readLocalEntries().filter((e) => e.id !== entry.id);
+    const next = sortEntries([...existing, entry], 'return');
+    writeLocalEntries(next);
+    const rank = next.findIndex((e) => e.id === entry.id) + 1;
+    return {
+      ok: true,
+      rank,
+      totalCount: next.length,
+      storage: 'local_preview',
+      entry,
+    };
+  }
+}

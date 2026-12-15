@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { BottomAccountPanel } from './components/BottomAccountPanel';
 import { ChartPane, DrawingToolMode } from './components/ChartPane';
+import { LeaderboardModal } from './components/LeaderboardModal';
 import { MacroInspectorModal } from './components/MacroInspectorModal';
 import { OrderPanel } from './components/OrderPanel';
 import { SessionLauncher } from './components/SessionLauncher';
@@ -88,6 +89,7 @@ export const App: React.FC = () => {
   const [openPopover, setOpenPopover] = useState<'TF' | 'IND' | 'AUTOPAUSE' | null>(null);
   const [showSettlement, setShowSettlement] = useState<boolean>(false);
   const [showCalendarPrompt, setShowCalendarPrompt] = useState<boolean>(false);
+  const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
   const [inspectedMacroAsset, setInspectedMacroAsset] = useState<MacroModalViewId | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ time: number; seq: number } | null>(null);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
@@ -524,15 +526,21 @@ export const App: React.FC = () => {
 
   if (!activeSession || !dataset) {
     return (
-      <SessionLauncher
-        savedSessions={savedSessions}
-        isLoading={isLoading}
-        loadingPct={loadingPct}
-        loadingMsg={loadingMsg}
-        onStartNewSession={handleStartNewSession}
-        onResumeSession={handleResumeSession}
-        onDeleteSession={handleDeleteSession}
-      />
+      <>
+        <SessionLauncher
+          savedSessions={savedSessions}
+          isLoading={isLoading}
+          loadingPct={loadingPct}
+          loadingMsg={loadingMsg}
+          onStartNewSession={handleStartNewSession}
+          onResumeSession={handleResumeSession}
+          onDeleteSession={handleDeleteSession}
+          onOpenLeaderboard={() => setShowLeaderboard(true)}
+        />
+        {showLeaderboard && (
+          <LeaderboardModal onClose={() => setShowLeaderboard(false)} />
+        )}
+      </>
     );
   }
 
@@ -1336,6 +1344,7 @@ export const App: React.FC = () => {
           markPrice={markPrice}
           onCloseModal={() => setShowSettlement(false)}
           onBackToLauncher={handleBackToLauncher}
+          onOpenLeaderboard={() => setShowLeaderboard(true)}
           onRenameSession={(newName: string) => {
             const trimmed = newName.trim();
             if (!trimmed) return;
@@ -1347,6 +1356,13 @@ export const App: React.FC = () => {
           onJumpToTrade={(time: number) =>
             setFocusRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
           }
+        />
+      )}
+
+      {showLeaderboard && (
+        <LeaderboardModal
+          highlightSessionId={activeSession.id}
+          onClose={() => setShowLeaderboard(false)}
         />
       )}
     </div>

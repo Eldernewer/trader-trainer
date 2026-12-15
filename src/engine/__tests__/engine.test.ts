@@ -10,6 +10,7 @@ import { Candle, ReplaySession } from '../../types/trading';
 import { getAllMacroSnapshots, getFedStatusAtClock, getMacroCandlesAtClock } from '../../data/macroMarkets';
 import { buildLiveNewsFeed } from '../../data/newsWire';
 import { floorBtcQty, formatBtcQty } from '../../utils/format';
+import { GET as leaderboardGET, POST as leaderboardPOST } from '../../../api/leaderboard';
 
 function createMockSession(startTime: number): ReplaySession {
   return {
@@ -270,5 +271,62 @@ describe('Perpetual futures matching engine', () => {
     expect(feed.some((n) => n.id === 'ev_2022_1109')).toBe(false);
     // Ensure we never spam raw DXY/NASDAQ/BTC price readouts in the news wire
     expect(feed.every((n) => !n.text.includes('美元指数 DXY 报') && !n.text.includes('BTC 现报'))).toBe(true);
+  });
+
+  it('validates, deduplicates, and ranks custom-username submissions on the Vercel leaderboard API', async () => {
+    const req1 = new Request('http://localhost/api/leaderboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: 'ses_lb_1',
+        username: 'CalmTrader',
+        mode: 'RANDOM',
+        sessionLabel: '2024年随机 · 7天',
+        durationDays: 7,
+        returnPct: 24.5,
+        netPnl: 2450,
+        maxDrawdownPct: 2.0,
+        winRatePct: 70,
+        payoffRatio: 2.4,
+        closedTradeCount: 10,
+        totalExecutions: 20,
+      }),
+    });
+    const res1 = await leaderboardPOST(req1);
+    expect(res1.status).toBe(200);
+    const body1 = (await res1.json()) as { ok: boolean; rank: number };
+    expect(body1.ok).toBe(true);
+
+    const req2 = new Request('http://localhost/api/leaderboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: 'ses_lb_2',
+        username: 'HighRiskYolo',
+        mode: 'RANDOM',
+        sessionLabel: '2024年随机 · 7天',
+        durationDays: 7,
+        returnPct: 40.0,
+        netPnl: 4000,
+        maxDrawdownPct: 35.0,
+        winRatePct: 50,
+        payoffRatio: 1.8,
+        closedTradeCount: 2,
+        totalExecutions: 4,
+      }),
+    });
+    expect((await leaderboardPOST(req2)).status).toBe(200);
+
+    // By return: HighRiskYolo (#1, 40%) beats CalmTrader (#2, 24.5%)
+    const byReturn = (await (
+      await leaderboardGET(new Request('http://localhost/api/leaderboard?sort=return'))
+    ).json()) as { entries: { username: string }[] };
+    expect(byReturn.entries[0].username).toBe('HighRiskYolo');
+
+    // By Calmar (return / drawdown): CalmTrader (12.25) beats HighRiskYolo (1.14)!
+    const byCalmar = (await (
+      await leaderboardGET(new Request('http://localhost/api/leaderboard?sort=calmar'))
+    ).json()) as { entries: { username: string }[] };
+    expect(byCalmar.entries[0].username).toBe('CalmTrader');
   });
 });

@@ -21,3 +21,9 @@ npm run dev
 npm test
 npm run build
 ```
+
+## 一键部署到 Vercel + 联网排行榜（原生 Vercel Storage）
+
+1. 在 [Vercel Dashboard](https://vercel.com/new) 导入 GitHub 仓库 `swen-chan/trader-trainer` 并部署，即可获得公网 `*.vercel.app` 域名。
+2. 在 Vercel 项目页打开 **Storage** → **Create Database** → 选择 **Upstash Redis**（原生 Vercel KV/Redis 集成，免费额度即够用）并一键 **Connect to Project**（自动注入 `KV_REST_API_URL` / `KV_REST_API_TOKEN` 或 `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` 环境变量）。
+3. 触发一次 Redeploy，`/api/leaderboard` 即可自动切换为全网持久化实时排行榜！

@@ -7,6 +7,7 @@ import {
   Play,
   Trash2,
   TrendingUp,
+  Trophy,
 } from 'lucide-react';
 import { SCENARIO_PRESETS } from '../data/scenarios';
 import {
@@ -32,6 +33,7 @@ interface SessionLauncherProps {
   }) => void;
   onResumeSession: (session: ReplaySession) => void;
   onDeleteSession: (id: string) => void;
+  onOpenLeaderboard: () => void;
 }
 
 type LaunchMode = 'RANDOM' | 'SCENARIO';
@@ -98,6 +100,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
   onStartNewSession,
   onResumeSession,
   onDeleteSession,
+  onOpenLeaderboard,
 }) => {
   const [launchMode, setLaunchMode] = useState<LaunchMode>('RANDOM');
   const [selectedYear, setSelectedYear] = useState<YearChoice>('ALL');
@@ -145,7 +148,13 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
         <div className="brand-tags">
           <span className="pill-badge">BTCUSDT 永续</span>
           <span className="pill-badge">初始本金 10,000 USDT</span>
-          <span className="pill-badge">本地自动存档</span>
+          <button
+            type="button"
+            className="launcher-lb-btn"
+            onClick={onOpenLeaderboard}
+          >
+            <Trophy size={14} /> 全网排行榜
+          </button>
         </div>
       </header>
 

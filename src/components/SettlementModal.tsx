@@ -1,6 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Award, Check, Crosshair, Edit3, RotateCcw, X } from 'lucide-react';
+import { Award, Check, Crosshair, Edit3, RotateCcw, Trophy, Upload, X } from 'lucide-react';
 import { computeSessionAnalytics } from '../engine/analytics';
+import {
+  loadSavedUsername,
+  submitLeaderboardScore,
+} from '../data/leaderboardService';
 import { ReplaySession } from '../types/trading';
 import {
   formatPct,
@@ -16,6 +20,7 @@ interface SettlementModalProps {
   onCloseModal: () => void;
   onBackToLauncher: () => void;
   onRenameSession: (newName: string) => void;
+  onOpenLeaderboard: () => void;
   onJumpToTrade: (time: number) => void;
 }
 
@@ -25,10 +30,17 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
   onCloseModal,
   onBackToLauncher,
   onRenameSession,
+  onOpenLeaderboard,
   onJumpToTrade,
 }) => {
   const [nameInput, setNameInput] = useState<string>(session.name);
   const [justSaved, setJustSaved] = useState<boolean>(false);
+
+  // Leaderboard submission state
+  const [username, setUsername] = useState<string>(() => loadSavedUsername());
+  const [submittingLb, setSubmittingLb] = useState<boolean>(false);
+  const [lbError, setLbError] = useState<string | null>(null);
+  const [lbResult, setLbResult] = useState<{ rank: number; totalCount: number } | null>(null);
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,6 +53,38 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
     () => computeSessionAnalytics(session, markPrice),
     [session, markPrice]
   );
+
+  const durationDays = Math.max(
+    1,
+    Math.round((session.endTime - session.startTime) / 86400)
+  );
+
+  const handleSubmitLeaderboard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLbError(null);
+    setSubmittingLb(true);
+    const res = await submitLeaderboardScore({
+      id: session.id,
+      username,
+      mode: session.scenarioId ? 'SCENARIO' : 'RANDOM',
+      scenarioId: session.scenarioId,
+      sessionLabel: nameInput.trim() || session.name,
+      durationDays,
+      returnPct: stats.returnPct,
+      netPnl: stats.netPnl,
+      maxDrawdownPct: stats.maxDrawdownPct,
+      winRatePct: stats.winRatePct,
+      payoffRatio: Number.isFinite(stats.payoffRatio) ? stats.payoffRatio : 0,
+      closedTradeCount: stats.closedTradeCount,
+      totalExecutions: stats.totalExecutions,
+    });
+    setSubmittingLb(false);
+    if (!res.ok) {
+      setLbError(res.error || '提交失败，请稍后重试');
+      return;
+    }
+    setLbResult({ rank: res.rank ?? 1, totalCount: res.totalCount ?? 1 });
+  };
 
   // Build clean SVG path for equity curve
   const chartGeom = useMemo(() => {
@@ -111,6 +155,57 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
             )}
           </button>
         </form>
+
+        {/* Submit to Online Leaderboard Card */}
+        <div className="lb-submit-card">
+          <div className="lb-submit-left">
+            <Trophy size={17} />
+            <div>
+              <strong>提交本局战绩至全网排行榜</strong>
+              <small>
+                {stats.totalExecutions === 0
+                  ? '本局尚无成交记录，至少成交 1 笔后可参与排名'
+                  : '自定义你的交易员昵称，与全网玩家比拼收益率与低回撤稳健度'}
+              </small>
+            </div>
+          </div>
+
+          <form className="lb-submit-form" onSubmit={handleSubmitLeaderboard}>
+            <input
+              type="text"
+              maxLength={20}
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setLbError(null);
+              }}
+              placeholder="输入自定义用户名 (2~20字)"
+              disabled={stats.totalExecutions === 0 || submittingLb}
+            />
+            <button
+              type="submit"
+              className="lb-submit-btn"
+              disabled={stats.totalExecutions === 0 || submittingLb}
+            >
+              <Upload size={13} /> {submittingLb ? '提交中...' : lbResult ? '更新上榜' : '提交上榜'}
+            </button>
+            <button
+              type="button"
+              className="lb-view-btn"
+              onClick={onOpenLeaderboard}
+            >
+              查看榜单
+            </button>
+          </form>
+
+          {lbError && <div className="lb-inline-error">{lbError}</div>}
+          {lbResult && (
+            <div className="lb-inline-success">
+              ✅ 已成功上榜！当前全网收益排名 <b>第 #{lbResult.rank} 名</b>（共 {lbResult.totalCount}{' '}
+              条成绩）
+            </div>
+          )}
+        </div>
 
         {/* Core KPI Grid */}
         <div className="kpi-grid">
