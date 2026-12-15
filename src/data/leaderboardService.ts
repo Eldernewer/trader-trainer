@@ -18,7 +18,7 @@ export interface LeaderboardEntry {
 
 export type LeaderboardModeFilter = 'ALL' | 'RANDOM' | 'SCENARIO';
 export type LeaderboardSort = 'return' | 'calmar';
-export type LeaderboardStorageSource = 'redis' | 'memory' | 'local_preview';
+export type LeaderboardStorageSource = 'postgres' | 'redis' | 'memory' | 'local_preview';
 
 export interface LeaderboardQueryResult {
   entries: LeaderboardEntry[];
@@ -123,7 +123,7 @@ export async function fetchLeaderboard(params: {
       ok: boolean;
       entries: LeaderboardEntry[];
       totalCount: number;
-      storage: 'redis' | 'memory';
+      storage: 'postgres' | 'redis' | 'memory';
     };
     if (!data.ok) throw new Error('API returned ok=false');
     return {

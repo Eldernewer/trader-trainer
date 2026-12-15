@@ -24,7 +24,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   const [sortBy, setSortBy] = useState<LeaderboardSort>('return');
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
-  const [storage, setStorage] = useState<LeaderboardStorageSource>('redis');
+  const [storage, setStorage] = useState<LeaderboardStorageSource>('postgres');
   const [loading, setLoading] = useState<boolean>(true);
 
   const loadBoard = useCallback(async () => {
@@ -46,11 +46,13 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   }, [loadBoard]);
 
   const storageLabel =
-    storage === 'redis'
-      ? '云端全网实时榜 (Vercel Storage)'
-      : storage === 'memory'
-        ? '云端临时榜（请在 Vercel 控制台绑定 Redis 持久化）'
-        : '本地预览榜（部署至 Vercel 后全网互通）';
+    storage === 'postgres'
+      ? '云端全网实时榜 (Neon Postgres)'
+      : storage === 'redis'
+        ? '云端全网实时榜 (Redis)'
+        : storage === 'memory'
+          ? '云端临时榜（请在 Vercel 控制台绑定 Neon 数据库持久化）'
+          : '本地预览榜（部署至 Vercel 后全网互通）';
 
   return (
     <div className="modal-backdrop" onClick={onClose}>

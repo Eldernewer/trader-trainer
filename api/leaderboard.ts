@@ -1,6 +1,9 @@
+import { NeonQueryFunction, neon } from '@neondatabase/serverless';
+
 // Vercel Serverless Function (Web Standard Request/Response)
-// Uses native Vercel Storage (Vercel KV / Upstash Redis REST API) when env vars are linked,
-// and gracefully falls back to ephemeral in-memory storage if Redis is not yet provisioned.
+// Priority 1: Neon Serverless Postgres (DATABASE_URL / POSTGRES_URL / STORAGE_DATABASE_URL / STORAGE_POSTGRES_URL)
+// Priority 2: Upstash / Vercel KV Redis REST API (KV_REST_API_URL / UPSTASH_REDIS_REST_URL)
+// Priority 3: Ephemeral in-memory fallback when running locally or before DB linking
 
 export interface LeaderboardEntry {
   id: string; // sessionId (deduplicates resubmissions of the same run)
@@ -20,30 +23,96 @@ export interface LeaderboardEntry {
   submittedAt: number;
 }
 
-const runtimeEnv =
-  (globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process
-    ?.env ?? {};
+type BackendStorageKind = 'postgres' | 'redis' | 'memory';
 
-const REDIS_URL =
-  runtimeEnv.KV_REST_API_URL || runtimeEnv.UPSTASH_REDIS_REST_URL || '';
-const REDIS_TOKEN =
-  runtimeEnv.KV_REST_API_TOKEN || runtimeEnv.UPSTASH_REDIS_REST_TOKEN || '';
-
-const HASH_KEY = 'trader_trainer:leaderboard:entries:v1';
-const MAX_STORED_ENTRIES = 300;
-
-// Ephemeral fallback when deployed before linking Vercel Storage Redis
-const memoryStore = new Map<string, LeaderboardEntry>();
-
-function hasRedisConfig(): boolean {
-  return Boolean(REDIS_URL && REDIS_TOKEN);
+function getEnv(key: string): string {
+  const env =
+    (globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process
+      ?.env ?? {};
+  return env[key] || '';
 }
 
-async function redisCommand<T = unknown>(args: (string | number)[]): Promise<T> {
-  const resp = await fetch(REDIS_URL, {
+function getPostgresUrl(): string {
+  return (
+    getEnv('DATABASE_URL') ||
+    getEnv('POSTGRES_URL') ||
+    getEnv('STORAGE_DATABASE_URL') ||
+    getEnv('STORAGE_POSTGRES_URL') ||
+    ''
+  );
+}
+
+function getRedisCreds(): { url: string; token: string } | null {
+  const url = getEnv('KV_REST_API_URL') || getEnv('UPSTASH_REDIS_REST_URL');
+  const token = getEnv('KV_REST_API_TOKEN') || getEnv('UPSTASH_REDIS_REST_TOKEN');
+  return url && token ? { url, token } : null;
+}
+
+const HASH_KEY = 'trader_trainer:leaderboard:entries:v1';
+const MAX_STORED_ENTRIES = 500;
+const memoryStore = new Map<string, LeaderboardEntry>();
+const memoryRateLimits = new Map<string, { count: number; resetAt: number }>();
+
+let pgTableReady = false;
+
+async function ensurePgTable(sql: NeonQueryFunction<false, false>): Promise<void> {
+  if (pgTableReady) return;
+  await sql`
+    CREATE TABLE IF NOT EXISTS leaderboard_entries (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      scenario_id TEXT,
+      session_label TEXT NOT NULL,
+      duration_days INTEGER NOT NULL,
+      return_pct DOUBLE PRECISION NOT NULL,
+      net_pnl DOUBLE PRECISION NOT NULL,
+      max_drawdown_pct DOUBLE PRECISION NOT NULL,
+      win_rate_pct DOUBLE PRECISION NOT NULL,
+      payoff_ratio DOUBLE PRECISION NOT NULL,
+      closed_trade_count INTEGER NOT NULL,
+      total_executions INTEGER NOT NULL,
+      calmar_score DOUBLE PRECISION NOT NULL,
+      submitted_at BIGINT NOT NULL
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS idx_lb_return_pct ON leaderboard_entries (return_pct DESC)
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS idx_lb_calmar_score ON leaderboard_entries (calmar_score DESC)
+  `;
+  pgTableReady = true;
+}
+
+function mapPgRow(r: Record<string, unknown>): LeaderboardEntry {
+  return {
+    id: String(r.id),
+    username: String(r.username),
+    mode: r.mode === 'SCENARIO' ? 'SCENARIO' : 'RANDOM',
+    scenarioId: r.scenario_id ? String(r.scenario_id) : undefined,
+    sessionLabel: String(r.session_label),
+    durationDays: Number(r.duration_days),
+    returnPct: Number(r.return_pct),
+    netPnl: Number(r.net_pnl),
+    maxDrawdownPct: Number(r.max_drawdown_pct),
+    winRatePct: Number(r.win_rate_pct),
+    payoffRatio: Number(r.payoff_ratio),
+    closedTradeCount: Number(r.closed_trade_count),
+    totalExecutions: Number(r.total_executions),
+    calmarScore: Number(r.calmar_score),
+    submittedAt: Number(r.submitted_at),
+  };
+}
+
+async function redisCommand<T = unknown>(
+  creds: { url: string; token: string },
+  args: (string | number)[]
+): Promise<T> {
+  const resp = await fetch(creds.url, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${REDIS_TOKEN}`,
+      Authorization: `Bearer ${creds.token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(args),
@@ -58,63 +127,6 @@ async function redisCommand<T = unknown>(args: (string | number)[]): Promise<T> 
   return data.result;
 }
 
-async function getAllEntries(): Promise<{ entries: LeaderboardEntry[]; storage: 'redis' | 'memory' }> {
-  if (!hasRedisConfig()) {
-    return { entries: Array.from(memoryStore.values()), storage: 'memory' };
-  }
-  const rawList = await redisCommand<string[]>(['HVALS', HASH_KEY]);
-  const entries: LeaderboardEntry[] = [];
-  if (Array.isArray(rawList)) {
-    for (const raw of rawList) {
-      try {
-        entries.push(JSON.parse(raw) as LeaderboardEntry);
-      } catch {
-        // skip malformed entry
-      }
-    }
-  }
-  return { entries, storage: 'redis' };
-}
-
-async function saveEntry(entry: LeaderboardEntry): Promise<'redis' | 'memory'> {
-  if (!hasRedisConfig()) {
-    memoryStore.set(entry.id, entry);
-    return 'memory';
-  }
-  await redisCommand(['HSET', HASH_KEY, entry.id, JSON.stringify(entry)]);
-
-  // Keep storage tidy if hash grows above MAX_STORED_ENTRIES
-  const count = await redisCommand<number>(['HLEN', HASH_KEY]);
-  if (count > MAX_STORED_ENTRIES) {
-    const { entries } = await getAllEntries();
-    entries.sort((a, b) => b.returnPct - a.returnPct);
-    const toRemove = entries.slice(MAX_STORED_ENTRIES).map((e) => e.id);
-    if (toRemove.length > 0) {
-      await redisCommand(['HDEL', HASH_KEY, ...toRemove]);
-    }
-  }
-  return 'redis';
-}
-
-async function checkRateLimit(ip: string): Promise<boolean> {
-  if (!hasRedisConfig()) return true;
-  const key = `trader_trainer:rl:${ip}`;
-  const count = await redisCommand<number>(['INCR', key]);
-  if (count === 1) {
-    await redisCommand(['EXPIRE', key, 60]);
-  }
-  return count <= 12;
-}
-
-function sanitizeUsername(raw: unknown): string {
-  if (typeof raw !== 'string') return '';
-  return raw
-    .replace(/[<>&"'`]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 20);
-}
-
 function sortEntries(entries: LeaderboardEntry[], sortBy: string): LeaderboardEntry[] {
   return [...entries].sort((a, b) => {
     if (sortBy === 'calmar') {
@@ -124,6 +136,202 @@ function sortEntries(entries: LeaderboardEntry[], sortBy: string): LeaderboardEn
     if (b.returnPct !== a.returnPct) return b.returnPct - a.returnPct;
     return a.maxDrawdownPct - b.maxDrawdownPct;
   });
+}
+
+async function queryEntries(params: {
+  mode: string;
+  scenarioId: string;
+  sortBy: string;
+  limit: number;
+}): Promise<{ entries: LeaderboardEntry[]; totalCount: number; storage: BackendStorageKind }> {
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgTable(sql);
+
+    let rows: Record<string, unknown>[];
+    let countRows: Record<string, unknown>[];
+
+    if (params.mode === 'RANDOM') {
+      countRows = (await sql`SELECT COUNT(*)::int AS cnt FROM leaderboard_entries WHERE mode = 'RANDOM'`) as Record<string, unknown>[];
+      rows = (
+        params.sortBy === 'calmar'
+          ? await sql`SELECT * FROM leaderboard_entries WHERE mode = 'RANDOM' ORDER BY calmar_score DESC, return_pct DESC LIMIT ${params.limit}`
+          : await sql`SELECT * FROM leaderboard_entries WHERE mode = 'RANDOM' ORDER BY return_pct DESC, max_drawdown_pct ASC LIMIT ${params.limit}`
+      ) as Record<string, unknown>[];
+    } else if (params.mode === 'SCENARIO' && params.scenarioId) {
+      countRows = (await sql`SELECT COUNT(*)::int AS cnt FROM leaderboard_entries WHERE mode = 'SCENARIO' AND scenario_id = ${params.scenarioId}`) as Record<string, unknown>[];
+      rows = (
+        params.sortBy === 'calmar'
+          ? await sql`SELECT * FROM leaderboard_entries WHERE mode = 'SCENARIO' AND scenario_id = ${params.scenarioId} ORDER BY calmar_score DESC, return_pct DESC LIMIT ${params.limit}`
+          : await sql`SELECT * FROM leaderboard_entries WHERE mode = 'SCENARIO' AND scenario_id = ${params.scenarioId} ORDER BY return_pct DESC, max_drawdown_pct ASC LIMIT ${params.limit}`
+      ) as Record<string, unknown>[];
+    } else if (params.mode === 'SCENARIO') {
+      countRows = (await sql`SELECT COUNT(*)::int AS cnt FROM leaderboard_entries WHERE mode = 'SCENARIO'`) as Record<string, unknown>[];
+      rows = (
+        params.sortBy === 'calmar'
+          ? await sql`SELECT * FROM leaderboard_entries WHERE mode = 'SCENARIO' ORDER BY calmar_score DESC, return_pct DESC LIMIT ${params.limit}`
+          : await sql`SELECT * FROM leaderboard_entries WHERE mode = 'SCENARIO' ORDER BY return_pct DESC, max_drawdown_pct ASC LIMIT ${params.limit}`
+      ) as Record<string, unknown>[];
+    } else {
+      countRows = (await sql`SELECT COUNT(*)::int AS cnt FROM leaderboard_entries`) as Record<string, unknown>[];
+      rows = (
+        params.sortBy === 'calmar'
+          ? await sql`SELECT * FROM leaderboard_entries ORDER BY calmar_score DESC, return_pct DESC LIMIT ${params.limit}`
+          : await sql`SELECT * FROM leaderboard_entries ORDER BY return_pct DESC, max_drawdown_pct ASC LIMIT ${params.limit}`
+      ) as Record<string, unknown>[];
+    }
+
+    return {
+      entries: rows.map(mapPgRow),
+      totalCount: Number(countRows[0]?.cnt ?? rows.length),
+      storage: 'postgres',
+    };
+  }
+
+  const redis = getRedisCreds();
+  let all: LeaderboardEntry[] = [];
+  let storage: BackendStorageKind = 'memory';
+
+  if (redis) {
+    storage = 'redis';
+    const rawList = await redisCommand<string[]>(redis, ['HVALS', HASH_KEY]);
+    if (Array.isArray(rawList)) {
+      for (const raw of rawList) {
+        try {
+          all.push(JSON.parse(raw) as LeaderboardEntry);
+        } catch {
+          // skip malformed
+        }
+      }
+    }
+  } else {
+    all = Array.from(memoryStore.values());
+  }
+
+  let filtered = all;
+  if (params.mode === 'RANDOM') {
+    filtered = all.filter((e) => e.mode === 'RANDOM');
+  } else if (params.mode === 'SCENARIO') {
+    filtered = all.filter((e) => e.mode === 'SCENARIO');
+    if (params.scenarioId) {
+      filtered = filtered.filter((e) => e.scenarioId === params.scenarioId);
+    }
+  }
+
+  return {
+    entries: sortEntries(filtered, params.sortBy).slice(0, params.limit),
+    totalCount: filtered.length,
+    storage,
+  };
+}
+
+async function upsertEntry(
+  entry: LeaderboardEntry
+): Promise<{ rank: number; totalCount: number; storage: BackendStorageKind }> {
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgTable(sql);
+
+    await sql`
+      INSERT INTO leaderboard_entries (
+        id, username, mode, scenario_id, session_label, duration_days,
+        return_pct, net_pnl, max_drawdown_pct, win_rate_pct, payoff_ratio,
+        closed_trade_count, total_executions, calmar_score, submitted_at
+      ) VALUES (
+        ${entry.id}, ${entry.username}, ${entry.mode}, ${entry.scenarioId ?? null},
+        ${entry.sessionLabel}, ${entry.durationDays}, ${entry.returnPct}, ${entry.netPnl},
+        ${entry.maxDrawdownPct}, ${entry.winRatePct}, ${entry.payoffRatio},
+        ${entry.closedTradeCount}, ${entry.totalExecutions}, ${entry.calmarScore},
+        ${entry.submittedAt}
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        username = EXCLUDED.username,
+        session_label = EXCLUDED.session_label,
+        return_pct = EXCLUDED.return_pct,
+        net_pnl = EXCLUDED.net_pnl,
+        max_drawdown_pct = EXCLUDED.max_drawdown_pct,
+        win_rate_pct = EXCLUDED.win_rate_pct,
+        payoff_ratio = EXCLUDED.payoff_ratio,
+        closed_trade_count = EXCLUDED.closed_trade_count,
+        total_executions = EXCLUDED.total_executions,
+        calmar_score = EXCLUDED.calmar_score,
+        submitted_at = EXCLUDED.submitted_at
+    `;
+
+    const rankRows = (await sql`
+      SELECT
+        (SELECT COUNT(*)::int FROM leaderboard_entries WHERE return_pct > ${entry.returnPct}) + 1 AS rank,
+        (SELECT COUNT(*)::int FROM leaderboard_entries) AS total
+    `) as Record<string, unknown>[];
+
+    return {
+      rank: Number(rankRows[0]?.rank ?? 1),
+      totalCount: Number(rankRows[0]?.total ?? 1),
+      storage: 'postgres',
+    };
+  }
+
+  const redis = getRedisCreds();
+  if (redis) {
+    await redisCommand(redis, ['HSET', HASH_KEY, entry.id, JSON.stringify(entry)]);
+    const count = await redisCommand<number>(redis, ['HLEN', HASH_KEY]);
+    const rawList = await redisCommand<string[]>(redis, ['HVALS', HASH_KEY]);
+    const all: LeaderboardEntry[] = [];
+    if (Array.isArray(rawList)) {
+      for (const raw of rawList) {
+        try {
+          all.push(JSON.parse(raw) as LeaderboardEntry);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    const sorted = sortEntries(all, 'return');
+    if (count > MAX_STORED_ENTRIES) {
+      const toRemove = sorted.slice(MAX_STORED_ENTRIES).map((e) => e.id);
+      if (toRemove.length > 0) {
+        await redisCommand(redis, ['HDEL', HASH_KEY, ...toRemove]);
+      }
+    }
+    const rank = sorted.findIndex((e) => e.id === entry.id) + 1;
+    return { rank: rank > 0 ? rank : sorted.length, totalCount: sorted.length, storage: 'redis' };
+  }
+
+  memoryStore.set(entry.id, entry);
+  const sorted = sortEntries(Array.from(memoryStore.values()), 'return');
+  const rank = sorted.findIndex((e) => e.id === entry.id) + 1;
+  return { rank: rank > 0 ? rank : sorted.length, totalCount: sorted.length, storage: 'memory' };
+}
+
+async function checkRateLimit(ip: string): Promise<boolean> {
+  const redis = getRedisCreds();
+  if (redis) {
+    const key = `trader_trainer:rl:${ip}`;
+    const count = await redisCommand<number>(redis, ['INCR', key]);
+    if (count === 1) {
+      await redisCommand(redis, ['EXPIRE', key, 60]);
+    }
+    return count <= 12;
+  }
+  const now = Date.now();
+  const existing = memoryRateLimits.get(ip);
+  if (!existing || now > existing.resetAt) {
+    memoryRateLimits.set(ip, { count: 1, resetAt: now + 60000 });
+    return true;
+  }
+  existing.count += 1;
+  return existing.count <= 15;
+}
+
+function sanitizeUsername(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[<>&"'`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 20);
 }
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -144,24 +352,12 @@ export async function GET(request: Request): Promise<Response> {
     const sortBy = url.searchParams.get('sort') || 'return';
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
 
-    const { entries, storage } = await getAllEntries();
-
-    let filtered = entries;
-    if (mode === 'RANDOM') {
-      filtered = entries.filter((e) => e.mode === 'RANDOM');
-    } else if (mode === 'SCENARIO') {
-      filtered = entries.filter((e) => e.mode === 'SCENARIO');
-      if (scenarioId) {
-        filtered = filtered.filter((e) => e.scenarioId === scenarioId);
-      }
-    }
-
-    const sorted = sortEntries(filtered, sortBy).slice(0, limit);
+    const result = await queryEntries({ mode, scenarioId, sortBy, limit });
     return jsonResponse({
       ok: true,
-      storage,
-      totalCount: filtered.length,
-      entries: sorted,
+      storage: result.storage,
+      totalCount: result.totalCount,
+      entries: result.entries,
     });
   } catch (err) {
     console.error('GET /api/leaderboard failed:', err);
@@ -187,9 +383,8 @@ export async function POST(request: Request): Promise<Response> {
       return jsonResponse({ ok: false, error: '用户名长度需在 2~20 个字符之间' }, 400);
     }
 
-    const id = typeof body.id === 'string' && body.id.length >= 4 && body.id.length <= 64
-      ? body.id
-      : '';
+    const id =
+      typeof body.id === 'string' && body.id.length >= 4 && body.id.length <= 64 ? body.id : '';
     if (!id) {
       return jsonResponse({ ok: false, error: '无效的训练会话 ID' }, 400);
     }
@@ -241,23 +436,23 @@ export async function POST(request: Request): Promise<Response> {
         (Number.isFinite(winRatePct) ? Math.min(100, Math.max(0, winRatePct)) : 0).toFixed(1)
       ),
       payoffRatio: Number(payoffRatio.toFixed(2)),
-      closedTradeCount: Math.max(0, Math.round(Number.isFinite(closedTradeCount) ? closedTradeCount : 0)),
+      closedTradeCount: Math.max(
+        0,
+        Math.round(Number.isFinite(closedTradeCount) ? closedTradeCount : 0)
+      ),
       totalExecutions: Math.max(1, Math.round(totalExecutions)),
       calmarScore,
       submittedAt: Date.now(),
     };
 
-    const storage = await saveEntry(entry);
-    const { entries } = await getAllEntries();
-    const sorted = sortEntries(entries, 'return');
-    const rank = sorted.findIndex((e) => e.id === entry.id) + 1;
+    const saved = await upsertEntry(entry);
 
     return jsonResponse({
       ok: true,
-      storage,
+      storage: saved.storage,
       entry,
-      rank: rank > 0 ? rank : sorted.length,
-      totalCount: sorted.length,
+      rank: saved.rank,
+      totalCount: saved.totalCount,
     });
   } catch (err) {
     console.error('POST /api/leaderboard failed:', err);
