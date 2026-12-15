@@ -40,7 +40,19 @@ interface OrderPanelProps {
   }) => string | undefined;
 }
 
-const LEVERAGE_OPTIONS = [1, 3, 5, 10, 20, 50];
+const LEVERAGE_TICKS = [1, 3, 5, 10, 25, 50, 100];
+const SLIDER_MAX = 1000;
+
+function leverageToSlider(lev: number): number {
+  const clamped = Math.max(1, Math.min(100, lev));
+  return Math.round((Math.log10(clamped) / 2) * SLIDER_MAX);
+}
+
+function sliderToLeverage(pos: number): number {
+  const ratio = Math.max(0, Math.min(1, pos / SLIDER_MAX));
+  const raw = Math.pow(10, ratio * 2);
+  return Math.max(1, Math.min(100, Math.round(raw)));
+}
 
 export const OrderPanel: React.FC<OrderPanelProps> = ({
   session,
@@ -177,6 +189,17 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
       ? computeLiquidationPrice('SHORT', execPrice, leverage, marginMode, sizeBtc, crossBacking)
       : 0;
 
+  const sliderPos = leverageToSlider(leverage);
+  const sliderFillPct = (sliderPos / SLIDER_MAX) * 100;
+  const levRiskClass = leverage >= 50 ? 'risk-high' : leverage >= 20 ? 'risk-mid' : '';
+
+  const applyLeverage = (nextLev: number) => {
+    const clamped = Math.max(1, Math.min(100, Math.round(nextLev)));
+    setLeverage(clamped);
+    setActivePct(null);
+    setErrorMsg(null);
+  };
+
   return (
     <aside className="order-panel" style={{ width: `${widthPx}px` }}>
       <div className="order-panel-header">
@@ -210,26 +233,67 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
         <span className="fee-hint-tag">Maker 0.02% / Taker 0.05%</span>
       </div>
 
-      {/* Leverage Selector */}
+      {/* Non-Linear Logarithmic Leverage Slider (1x–100x, 10x at exact 50% center) */}
       <div className="leverage-section">
         <div className="sec-label-row">
           <span>合约杠杆</span>
-          <strong>{leverage}x</strong>
-        </div>
-        <div className="leverage-pills">
-          {LEVERAGE_OPTIONS.map((lv) => (
+          <div className="lev-stepper-box">
             <button
-              key={lv}
               type="button"
-              className={leverage === lv ? 'active' : ''}
-              onClick={() => {
-                setLeverage(lv);
-                setActivePct(null);
-              }}
+              className="lev-step-btn"
+              onClick={() => applyLeverage(leverage - 1)}
+              disabled={leverage <= 1}
+              aria-label="降低杠杆"
             >
-              {lv}x
+              −
             </button>
-          ))}
+            <strong className={`lev-readout ${levRiskClass}`}>{leverage}x</strong>
+            <button
+              type="button"
+              className="lev-step-btn"
+              onClick={() => applyLeverage(leverage + 1)}
+              disabled={leverage >= 100}
+              aria-label="提高杠杆"
+            >
+              +
+            </button>
+          </div>
+        </div>
+
+        <div className="lev-slider-wrap">
+          <div className="lev-track-bg">
+            <div
+              className={`lev-track-fill ${levRiskClass}`}
+              style={{ width: `${sliderFillPct}%` }}
+            />
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={SLIDER_MAX}
+            step={1}
+            value={sliderPos}
+            onChange={(e) => applyLeverage(sliderToLeverage(Number(e.target.value)))}
+            className={`lev-range-input ${levRiskClass}`}
+            aria-label="调节合约杠杆倍数"
+          />
+          <div className="lev-ticks-bar">
+            {LEVERAGE_TICKS.map((tk) => {
+              const pct = (Math.log10(tk) / 2) * 100;
+              return (
+                <button
+                  type="button"
+                  key={tk}
+                  className={`lev-tick-mark ${leverage === tk ? 'active' : ''}`}
+                  style={{ left: `${pct}%` }}
+                  onClick={() => applyLeverage(tk)}
+                >
+                  <span className="lev-tick-dot" />
+                  <span>{tk}x</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

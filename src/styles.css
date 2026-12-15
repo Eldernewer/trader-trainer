@@ -4208,3 +4208,175 @@ input {
 .start-guide-footer .warmup-cal-actions {
   margin-top: 0;
 }
+
+/* ================= LOGARITHMIC 1x–100x LEVERAGE SLIDER ================= */
+.lev-stepper-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lev-step-btn {
+  width: 20px;
+  height: 20px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lev-step-btn:hover:not(:disabled) {
+  border-color: var(--text-primary);
+  color: var(--text-primary);
+}
+
+.lev-step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.lev-readout {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  min-width: 34px;
+  text-align: center;
+  color: var(--text-primary) !important;
+}
+
+.lev-readout.risk-mid {
+  color: var(--accent-gold) !important;
+}
+
+.lev-readout.risk-high {
+  color: var(--down-red) !important;
+}
+
+.lev-slider-wrap {
+  position: relative;
+  padding-top: 6px;
+  padding-bottom: 18px;
+}
+
+.lev-track-bg {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--border-strong);
+  border-radius: 1px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lev-track-fill {
+  height: 100%;
+  background: var(--text-primary);
+}
+
+.lev-track-fill.risk-mid {
+  background: var(--accent-gold);
+}
+
+.lev-track-fill.risk-high {
+  background: var(--down-red);
+}
+
+.lev-range-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 14px;
+  background: transparent;
+  position: relative;
+  z-index: 3;
+  cursor: pointer;
+  margin: 0;
+}
+
+.lev-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--text-primary);
+  border: 2px solid var(--bg-primary);
+  box-shadow: 0 0 0 1px var(--text-primary);
+  cursor: grab;
+}
+
+.lev-range-input.risk-mid::-webkit-slider-thumb {
+  background: var(--accent-gold);
+  box-shadow: 0 0 0 1px var(--accent-gold);
+}
+
+.lev-range-input.risk-high::-webkit-slider-thumb {
+  background: var(--down-red);
+  box-shadow: 0 0 0 1px var(--down-red);
+}
+
+.lev-range-input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--text-primary);
+  border: 2px solid var(--bg-primary);
+  box-shadow: 0 0 0 1px var(--text-primary);
+  cursor: grab;
+}
+
+.lev-ticks-bar {
+  position: relative;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.lev-tick-mark {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.lev-tick-mark:first-child {
+  transform: translateX(0);
+  align-items: flex-start;
+}
+
+.lev-tick-mark:last-child {
+  transform: translateX(-100%);
+  align-items: flex-end;
+}
+
+.lev-tick-dot {
+  width: 2px;
+  height: 4px;
+  background: var(--border-strong);
+}
+
+.lev-tick-mark:hover,
+.lev-tick-mark.active {
+  color: var(--text-primary);
+}
+
+.lev-tick-mark.active .lev-tick-dot {
+  background: var(--up-green);
+}
