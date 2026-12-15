@@ -41,17 +41,31 @@ interface OrderPanelProps {
 }
 
 const LEVERAGE_TICKS = [1, 3, 5, 10, 25, 50, 100];
-const SLIDER_MAX = 1000;
+const SLIDER_MAX = 600; // 6 equal visual segments (10x sits at exact 50% center, linear within every segment)
 
 function leverageToSlider(lev: number): number {
   const clamped = Math.max(1, Math.min(100, lev));
-  return Math.round((Math.log10(clamped) / 2) * SLIDER_MAX);
+  const segCount = LEVERAGE_TICKS.length - 1;
+  for (let i = 0; i < segCount; i++) {
+    const a = LEVERAGE_TICKS[i];
+    const b = LEVERAGE_TICKS[i + 1];
+    if (clamped <= b) {
+      const frac = (clamped - a) / (b - a);
+      return Math.round(((i + frac) / segCount) * SLIDER_MAX);
+    }
+  }
+  return SLIDER_MAX;
 }
 
 function sliderToLeverage(pos: number): number {
-  const ratio = Math.max(0, Math.min(1, pos / SLIDER_MAX));
-  const raw = Math.pow(10, ratio * 2);
-  return Math.max(1, Math.min(100, Math.round(raw)));
+  const clampedPos = Math.max(0, Math.min(SLIDER_MAX, pos));
+  const segCount = LEVERAGE_TICKS.length - 1;
+  const scaled = (clampedPos / SLIDER_MAX) * segCount;
+  const i = Math.min(segCount - 1, Math.floor(scaled));
+  const frac = scaled - i;
+  const a = LEVERAGE_TICKS[i];
+  const b = LEVERAGE_TICKS[i + 1];
+  return Math.max(1, Math.min(100, Math.round(a + frac * (b - a))));
 }
 
 export const OrderPanel: React.FC<OrderPanelProps> = ({
@@ -278,8 +292,8 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
             aria-label="调节合约杠杆倍数"
           />
           <div className="lev-ticks-bar">
-            {LEVERAGE_TICKS.map((tk) => {
-              const pct = (Math.log10(tk) / 2) * 100;
+            {LEVERAGE_TICKS.map((tk, idx) => {
+              const pct = (idx / (LEVERAGE_TICKS.length - 1)) * 100;
               return (
                 <button
                   type="button"
