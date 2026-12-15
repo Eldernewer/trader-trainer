@@ -2,6 +2,11 @@
 
 All notable changes to **Trader Trainer** will be documented in this file.
 
+## [0.2.1] - 2026-12-16
+
+### Improved
+- **Historic Campaigns Market Heading**: Added a dynamic Swiss-style section heading directly above the Historic Campaigns card grid (`BTC CAMPAIGNS · BTCUSDT`, `GOLD CAMPAIGNS · XAUUSD`, `NASDAQ 100 CAMPAIGNS · US100` and localized Chinese equivalents) with campaign count so traders always see at a glance which market they are browsing.
+
 ## [0.2.0] - 2026-12-16
 
 Multi-asset expansion (**Spot Gold `XAUUSD`** & **Nasdaq 100 `US100`**), TradingView-grade on-chart order interaction, Risk-Reward (`R:R`) drawing tool, and realistic non-24/7 weekend close/gap execution.

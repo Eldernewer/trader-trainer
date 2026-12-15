@@ -347,31 +347,45 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="swiss-scenario-grid">
-                {symbolScenarios.map((p, idx) => (
-                  <button
-                    type="button"
-                    key={p.id}
-                    className={`swiss-scenario-cell ${selectedPreset.id === p.id ? 'active' : ''}`}
-                    onClick={() => setSelectedPreset(p)}
-                  >
-                    <div className="sc-top">
-                      <span className="sc-num">{String(idx + 1).padStart(2, '0')}</span>
-                      <span className="sc-date">
-                        {p.startDate} → {p.endDate}
-                      </span>
-                      <span className="sc-tag">
-                        {lang === 'en' ? p.tagEn ?? p.tag : p.tag}
-                      </span>
-                    </div>
-                    <strong className="sc-title">
-                      {lang === 'en' ? p.titleEn ?? p.title : p.title}
-                    </strong>
-                    <p className="sc-summary">
-                      {lang === 'en' ? p.summaryEn ?? p.summary : p.summary}
-                    </p>
-                  </button>
-                ))}
+              <div className="swiss-ruler-group">
+                <div className="swiss-ruler-header">
+                  <span className="ruler-label">
+                    {selectedSymbol === 'XAUUSD'
+                      ? tr('XAUUSD · 现货黄金经典战役', 'GOLD CAMPAIGNS · XAUUSD')
+                      : selectedSymbol === 'US100'
+                        ? tr('US100 · 纳斯达克 100 经典战役', 'NASDAQ 100 CAMPAIGNS · US100')
+                        : tr('BTCUSDT · 比特币经典战役', 'BTC CAMPAIGNS · BTCUSDT')}
+                  </span>
+                  <span className="ruler-current">
+                    {symbolScenarios.length} {tr('场战役', 'CAMPAIGNS')}
+                  </span>
+                </div>
+                <div className="swiss-scenario-grid">
+                  {symbolScenarios.map((p, idx) => (
+                    <button
+                      type="button"
+                      key={p.id}
+                      className={`swiss-scenario-cell ${selectedPreset.id === p.id ? 'active' : ''}`}
+                      onClick={() => setSelectedPreset(p)}
+                    >
+                      <div className="sc-top">
+                        <span className="sc-num">{String(idx + 1).padStart(2, '0')}</span>
+                        <span className="sc-date">
+                          {p.startDate} → {p.endDate}
+                        </span>
+                        <span className="sc-tag">
+                          {lang === 'en' ? p.tagEn ?? p.tag : p.tag}
+                        </span>
+                      </div>
+                      <strong className="sc-title">
+                        {lang === 'en' ? p.titleEn ?? p.title : p.title}
+                      </strong>
+                      <p className="sc-summary">
+                        {lang === 'en' ? p.summaryEn ?? p.summary : p.summary}
+                      </p>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
