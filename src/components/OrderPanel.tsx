@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { HelpCircle } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { MacroModalViewId, MacroMonitorWidget } from './MacroMonitorWidget';
 import {
   MAKER_FEE_RATE,
@@ -83,6 +84,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   onSubmitMarket,
   onSubmitLimit,
 }) => {
+  const { tr } = useI18n();
   const [orderType, setOrderType] = useState<OrderType>('MARKET');
   const [leverage, setLeverage] = useState<number>(session.position?.leverage ?? 10);
   const [limitPriceStr, setLimitPriceStr] = useState<string>('');
@@ -140,7 +142,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   const handlePlace = (side: OrderSide) => {
     setErrorMsg(null);
     if (sizeBtc <= 0) {
-      setErrorMsg('请输入下单数量或点击仓位比例快捷按钮');
+      setErrorMsg(tr('请输入下单数量或点击仓位比例快捷按钮', 'Enter order size or pick a % button'));
       return;
     }
     if (orderType === 'MARKET') {
@@ -161,7 +163,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
     } else {
       const lp = parseFloat(limitPriceStr);
       if (!(lp > 0)) {
-        setErrorMsg('请输入有效的限价委托价格');
+        setErrorMsg(tr('请输入有效的限价委托价格', 'Enter a valid limit order price'));
         return;
       }
       const err = onSubmitLimit({
@@ -228,23 +230,33 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
             className={marginMode === 'ISOLATED' ? 'active' : ''}
             onClick={() => handleSwitchMode('ISOLATED')}
           >
-            逐仓
+            {tr('逐仓', 'Isolated')}
           </button>
           <button
             type="button"
             className={marginMode === 'CROSS' ? 'active' : ''}
             onClick={() => handleSwitchMode('CROSS')}
           >
-            全仓
+            {tr('全仓', 'Cross')}
           </button>
-          <span className="mode-help-trigger" tabIndex={0} aria-label="查看逐仓与全仓区别">
+          <span
+            className="mode-help-trigger"
+            tabIndex={0}
+            aria-label={tr('查看逐仓与全仓区别', 'Isolated vs Cross margin info')}
+          >
             <HelpCircle size={13} />
             <div className="margin-help-tooltip" role="tooltip">
               <div>
-                <b>逐仓 (Isolated)</b>：仅锁定本单保证金，极端行情强平时<b>最多只亏光本单保证金</b>，不影响账户其余余额。
+                {tr(
+                  '逐仓 (Isolated)：仅锁定本单保证金，极端行情强平时最多只亏光本单保证金，不影响账户其余余额。',
+                  'Isolated: Margin is locked per position. Liquidation loss is capped at this position’s margin only.'
+                )}
               </div>
               <div>
-                <b>全仓 (Cross)</b>：账户全部可用余额共享抗风险，轻仓时强平价更远，但若不设止损死扛到底，强平会<b>亏光全部账户余额</b>。
+                {tr(
+                  '全仓 (Cross)：账户全部可用余额共享抗风险，轻仓时强平价更远，但若不设止损死扛到底，强平会亏光全部账户余额。',
+                  'Cross: Entire available balance backs the position (further liquidation), but a full liquidation wipes the whole account.'
+                )}
               </div>
             </div>
           </span>
@@ -252,17 +264,17 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
         <span className="fee-hint-tag">Maker 0.02% / Taker 0.05%</span>
       </div>
 
-      {/* Non-Linear Logarithmic Leverage Slider (1x–100x, 10x at exact 50% center) */}
+      {/* Non-Linear Piecewise-Linear Leverage Slider (1x–100x, 10x at exact 50% center) */}
       <div className="leverage-section">
         <div className="sec-label-row">
-          <span>合约杠杆</span>
+          <span>{tr('合约杠杆', 'Leverage')}</span>
           <div className="lev-stepper-box">
             <button
               type="button"
               className="lev-step-btn"
               onClick={() => applyLeverage(leverage - 1)}
               disabled={leverage <= 1}
-              aria-label="降低杠杆"
+              aria-label={tr('降低杠杆', 'Decrease leverage')}
             >
               −
             </button>
@@ -272,7 +284,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
               className="lev-step-btn"
               onClick={() => applyLeverage(leverage + 1)}
               disabled={leverage >= 100}
-              aria-label="提高杠杆"
+              aria-label={tr('提高杠杆', 'Increase leverage')}
             >
               +
             </button>
@@ -333,7 +345,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
             setErrorMsg(null);
           }}
         >
-          市价委托
+          {tr('市价委托', 'Market')}
         </button>
         <button
           type="button"
@@ -346,12 +358,12 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
             setErrorMsg(null);
           }}
         >
-          限价委托
+          {tr('限价委托', 'Limit')}
         </button>
       </div>
 
       <div className="avail-row">
-        <span>可用保证金</span>
+        <span>{tr('可用保证金', 'Available Margin')}</span>
         <strong>{formatUSDT(availableBalance)} USDT</strong>
       </div>
 
@@ -359,13 +371,13 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
       {orderType === 'LIMIT' ? (
         <div className="order-field">
           <div className="field-top">
-            <label>委托价格 (USDT)</label>
+            <label>{tr('委托价格 (USDT)', 'Limit Price (USDT)')}</label>
             <button
               type="button"
               className="link-mini-btn"
               onClick={() => setLimitPriceStr(markPrice.toFixed(1))}
             >
-              填入最新价 {formatPrice(markPrice)}
+              {tr('填入最新价', 'Last')} {formatPrice(markPrice)}
             </button>
           </div>
           <input
@@ -373,18 +385,20 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
             step="any"
             value={limitPriceStr}
             onChange={(e) => setLimitPriceStr(e.target.value)}
-            placeholder="输入委托价"
+            placeholder={tr('输入委托价', 'Enter price')}
           />
         </div>
       ) : (
         <div className="order-field">
           <div className="field-top">
-            <label>成交价格</label>
-            <span className="mark-price-inline">当前市价 ≈ {formatPrice(markPrice)}</span>
+            <label>{tr('成交价格', 'Execution Price')}</label>
+            <span className="mark-price-inline">
+              {tr('当前市价', 'Mark')} ≈ {formatPrice(markPrice)}
+            </span>
           </div>
           <input
             type="text"
-            value="以当前最优市价立即成交"
+            value={tr('以当前最优市价立即成交', 'Executes immediately at mark price')}
             disabled
             className="disabled-market-input"
           />
@@ -394,8 +408,10 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
       {/* Quantity Input + Percentage Buttons */}
       <div className="order-field">
         <div className="field-top">
-          <label>数量 (BTC)</label>
-          <span className="notional-hint">名义价值 ≈ {formatUSDT(notionalUsdt)} USDT</span>
+          <label>{tr('数量 (BTC)', 'Size (BTC)')}</label>
+          <span className="notional-hint">
+            {tr('名义价值', 'Notional')} ≈ {formatUSDT(notionalUsdt)} USDT
+          </span>
         </div>
         <input
           type="number"
@@ -432,7 +448,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
               checked={withTpSl}
               onChange={(e) => setWithTpSl(e.target.checked)}
             />
-            <span>止盈 / 止损 (TP/SL)</span>
+            <span>{tr('止盈 / 止损 (TP/SL)', 'Take Profit / Stop Loss')}</span>
           </label>
         )}
 
@@ -446,7 +462,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
                 if (e.target.checked) setWithTpSl(false);
               }}
             />
-            <span>只减仓</span>
+            <span>{tr('只减仓', 'Reduce-Only')}</span>
           </label>
         )}
       </div>
@@ -455,35 +471,43 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
         <div className="tpsl-inputs-box">
           <div className="tpsl-grid">
             <div>
-              <label>止盈触发价 (TP)</label>
+              <label>{tr('止盈触发价 (TP)', 'Take Profit (TP)')}</label>
               <input
                 type="number"
                 step="any"
                 value={tpStr}
                 onChange={(e) => setTpStr(e.target.value)}
-                placeholder="选填"
+                placeholder={tr('选填', 'Optional')}
               />
             </div>
             <div>
-              <label>止损触发价 (SL)</label>
+              <label>{tr('止损触发价 (SL)', 'Stop Loss (SL)')}</label>
               <input
                 type="number"
                 step="any"
                 value={slStr}
                 onChange={(e) => setSlStr(e.target.value)}
-                placeholder="选填"
+                placeholder={tr('选填', 'Optional')}
               />
             </div>
           </div>
           {tpSlPreview && (tpSlPreview.tpDiff || tpSlPreview.slDiff) && (
             <div className="tpsl-preview-line">
               {tpSlPreview.tpDiff !== null && (
-                <span className="text-up">预计止盈 +{formatUSDT(tpSlPreview.tpDiff)}</span>
+                <span className="text-up">
+                  {tr('预计止盈', 'Est. TP')} +{formatUSDT(tpSlPreview.tpDiff)}
+                </span>
               )}
               {tpSlPreview.slDiff !== null && (
-                <span className="text-down">预计止损 -{formatUSDT(tpSlPreview.slDiff)}</span>
+                <span className="text-down">
+                  {tr('预计止损', 'Est. SL')} -{formatUSDT(tpSlPreview.slDiff)}
+                </span>
               )}
-              {tpSlPreview.rr !== null && <span>盈亏比 {tpSlPreview.rr.toFixed(2)}:1</span>}
+              {tpSlPreview.rr !== null && (
+                <span>
+                  {tr('盈亏比', 'R:R')} {tpSlPreview.rr.toFixed(2)}:1
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -499,16 +523,20 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
           disabled={disabled}
           onClick={() => handlePlace('LONG')}
         >
-          <span>{reduceOnly ? '买入平空' : '买入 / 做多'}</span>
+          <span>
+            {reduceOnly
+              ? tr('买入平空', 'Buy Close Short')
+              : tr('买入 / 做多', 'Buy / Long')}
+          </span>
           <small>
             {reduceOnly
-              ? '只减仓委托'
-              : `强平 ${
+              ? tr('只减仓委托', 'Reduce-Only')
+              : `${tr('强平', 'Liq.')} ${
                   marginMode === 'CROSS' && sizeBtc <= 0
-                    ? '输数量预估'
+                    ? tr('输数量预估', 'Enter size')
                     : longLiq > 0
                       ? formatPrice(longLiq)
-                      : '无强平'
+                      : tr('无强平', 'None')
                 }`}
           </small>
         </button>
@@ -518,13 +546,17 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
           disabled={disabled}
           onClick={() => handlePlace('SHORT')}
         >
-          <span>{reduceOnly ? '卖出平多' : '卖出 / 做空'}</span>
+          <span>
+            {reduceOnly
+              ? tr('卖出平多', 'Sell Close Long')
+              : tr('卖出 / 做空', 'Sell / Short')}
+          </span>
           <small>
             {reduceOnly
-              ? '只减仓委托'
-              : `强平 ${
+              ? tr('只减仓委托', 'Reduce-Only')
+              : `${tr('强平', 'Liq.')} ${
                   marginMode === 'CROSS' && sizeBtc <= 0
-                    ? '输数量预估'
+                    ? tr('输数量预估', 'Enter size')
                     : shortLiq > 0
                       ? formatPrice(shortLiq)
                       : '--'
@@ -535,15 +567,19 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
 
       <div className="order-cost-summary">
         <div>
-          <span>保证金模式</span>
-          <b>{marginMode === 'CROSS' ? '全仓共享' : '逐仓隔离'}</b>
+          <span>{tr('保证金模式', 'Margin Mode')}</span>
+          <b>
+            {marginMode === 'CROSS'
+              ? tr('全仓共享', 'Cross')
+              : tr('逐仓隔离', 'Isolated')}
+          </b>
         </div>
         <div>
-          <span>起始保证金</span>
+          <span>{tr('起始保证金', 'Initial Margin')}</span>
           <b>{formatUSDT(reduceOnly ? 0 : estMargin)} USDT</b>
         </div>
         <div>
-          <span>预估手续费</span>
+          <span>{tr('预估手续费', 'Est. Fee')}</span>
           <b>{formatUSDT(estFee)} USDT</b>
         </div>
       </div>

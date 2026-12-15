@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, Share2 } from 'lucide-react';
 import { SessionAnalytics } from '../engine/analytics';
+import { useI18n } from '../i18n/I18nContext';
 import { ReplaySession } from '../types/trading';
 import {
   buildShareCopy,
@@ -37,6 +38,7 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
   variant = 'modal',
   title = '分享战绩',
 }) => {
+  const { lang, tr } = useI18n();
   const [open, setOpen] = useState(false);
   const [shareBlob, setShareBlob] = useState<Blob | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -59,8 +61,9 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
       username: username?.trim() || undefined,
       rank,
       totalRanked,
+      lang,
     }),
-    [session, stats, effectiveTitle, username, rank, totalRanked]
+    [session, stats, effectiveTitle, username, rank, totalRanked, lang]
   );
 
   const shareCopy = useMemo(() => buildShareCopy(sharePayload), [sharePayload]);
@@ -245,7 +248,7 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
                     <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
                   </svg>
                 </span>
-                <span className="share-platform-label">X (推特)</span>
+                <span className="share-platform-label">{tr('X (推特)', 'X (Twitter)')}</span>
                 <ExternalLink size={11} className="share-ext-icon" />
               </button>
 
@@ -331,7 +334,7 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
                   <span className="share-platform-icon" aria-hidden="true">
                     <Share2 size={13} />
                   </span>
-                  <span className="share-platform-label">更多平台</span>
+                  <span className="share-platform-label">{tr('更多平台', 'More')}</span>
                   <ExternalLink size={11} className="share-ext-icon" />
                 </button>
               )}

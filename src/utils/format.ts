@@ -61,7 +61,31 @@ export function formatPct(pct: number, showSign = true): string {
   return `${sign}${pct.toFixed(2)}%`;
 }
 
-export function tradeActionLabel(action: TradeAction, side: 'LONG' | 'SHORT'): string {
+export function tradeActionLabel(
+  action: TradeAction,
+  side: 'LONG' | 'SHORT',
+  lang: 'zh' | 'en' = 'zh'
+): string {
+  if (lang === 'en') {
+    switch (action) {
+      case 'OPEN':
+        return side === 'LONG' ? 'Open Long' : 'Open Short';
+      case 'ADD':
+        return side === 'LONG' ? 'Add Long' : 'Add Short';
+      case 'PARTIAL_CLOSE':
+        return side === 'LONG' ? 'Reduce Short' : 'Reduce Long';
+      case 'CLOSE':
+        return side === 'LONG' ? 'Close Short' : 'Close Long';
+      case 'REVERSE':
+        return side === 'LONG' ? 'Flip Long' : 'Flip Short';
+      case 'TP':
+        return 'Take Profit';
+      case 'SL':
+        return 'Stop Loss';
+      case 'LIQUIDATION':
+        return 'Liquidated';
+    }
+  }
   switch (action) {
     case 'OPEN':
       return side === 'LONG' ? '开多' : '开空';

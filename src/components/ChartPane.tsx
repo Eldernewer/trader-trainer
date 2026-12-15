@@ -34,6 +34,7 @@ import {
   TradeRecord,
 } from '../types/trading';
 import { formatPrice, tradeActionLabel } from '../utils/format';
+import { useI18n } from '../i18n/I18nContext';
 
 export type DrawingToolMode = 'CURSOR' | 'HLINE' | 'ALERT_LINE' | 'TRENDLINE';
 
@@ -140,6 +141,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   calendarEnabled,
   focusRequest,
 }) => {
+  const { lang, tr } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -889,7 +891,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
               className={`tf-tab ${tf === timeframe ? 'active' : ''}`}
               onClick={() => onChangeTimeframe(tf)}
             >
-              {TIMEFRAME_LABELS[tf]}
+              {lang === 'en' ? tf : TIMEFRAME_LABELS[tf]}
             </button>
           ))}
         </div>
@@ -901,16 +903,16 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
           {latestLegend && (
             <div className="ohlc-legend">
               <span>
-                开 <b>{formatPrice(latestLegend.open)}</b>
+                {tr('开', 'O')} <b>{formatPrice(latestLegend.open)}</b>
               </span>
               <span>
-                高 <b>{formatPrice(latestLegend.high)}</b>
+                {tr('高', 'H')} <b>{formatPrice(latestLegend.high)}</b>
               </span>
               <span>
-                低 <b>{formatPrice(latestLegend.low)}</b>
+                {tr('低', 'L')} <b>{formatPrice(latestLegend.low)}</b>
               </span>
               <span>
-                收{' '}
+                {tr('收', 'C')}{' '}
                 <b className={latestLegend.changePct >= 0 ? 'text-up' : 'text-down'}>
                   {formatPrice(latestLegend.close)}
                 </b>
@@ -920,7 +922,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                 {latestLegend.changePct.toFixed(2)}%)
               </span>
               <span>
-                量 <b>{latestLegend.volume.toFixed(1)}</b>
+                {tr('量', 'V')} <b>{latestLegend.volume.toFixed(1)}</b>
               </span>
             </div>
           )}
@@ -1023,13 +1025,13 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                           });
                         }}
                       >
-                        {d.isAlert ? '取消预警' : '设为预警'}
+                        {d.isAlert ? tr('取消预警', 'Unarm') : tr('设为预警', 'Alert')}
                       </text>
                       <line x1={76} y1={4} x2={76} y2={18} stroke="#363d47" />
                       <text
                         x={84}
                         y={14.5}
-                        fill="#f6465d"
+                        fill="#f04452"
                         fontSize={10.5}
                         fontWeight={600}
                         style={{ cursor: 'pointer' }}
@@ -1039,7 +1041,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                           if (selectedId === d.id) setSelectedId(null);
                         }}
                       >
-                        × 删除线
+                        {tr('× 删除线', '× Delete')}
                       </text>
                       <title>{formatPrice(price)} USDT (上下拖动可调整价格，按 Delete 删除)</title>
                     </g>
@@ -1171,7 +1173,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                     <text
                       x={8}
                       y={14.5}
-                      fill={d.extendRight ? '#f0b90b' : '#38bdf8'}
+                      fill={d.extendRight ? '#f2f4f7' : '#38bdf8'}
                       fontSize={10.5}
                       style={{ cursor: 'pointer' }}
                       onClick={(ev) => {
@@ -1179,13 +1181,13 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                         onUpdateDrawing({ ...d, extendRight: !d.extendRight });
                       }}
                     >
-                      {d.extendRight ? '↗ 取消延长' : '↗ 向右延长'}
+                      {d.extendRight ? tr('↗ 取消延长', '↗ Segment') : tr('↗ 向右延长', '↗ Ray')}
                     </text>
                     <line x1={74} y1={4} x2={74} y2={18} stroke="#363d47" />
                     <text
                       x={82}
                       y={14.5}
-                      fill="#f6465d"
+                      fill="#f04452"
                       fontSize={10.5}
                       fontWeight={600}
                       style={{ cursor: 'pointer' }}
@@ -1195,7 +1197,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                         if (selectedId === d.id) setSelectedId(null);
                       }}
                     >
-                      × 删除线
+                      {tr('× 删除线', '× Delete')}
                     </text>
                   </g>
                 )}
@@ -1238,13 +1240,27 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
 
         {activeTool !== 'CURSOR' && (
           <div className="drawing-hint-pill">
-            {activeTool === 'HLINE' && '点击放置「支撑/阻力线」（画完可上下拖动调价或点 × 删除）'}
-            {activeTool === 'ALERT_LINE' && '点击放置「价格预警线」（回放触及自动暂停，可拖动调整）'}
+            {activeTool === 'HLINE' &&
+              tr(
+                '点击放置「支撑/阻力线」（画完可上下拖动调价或点 × 删除）',
+                'Click to place S/R line (drag vertically to adjust or click × to delete)'
+              )}
+            {activeTool === 'ALERT_LINE' &&
+              tr(
+                '点击放置「价格预警线」（回放触及自动暂停，可拖动调整）',
+                'Click to place Price Alert line (auto-pauses replay when touched)'
+              )}
             {activeTool === 'TRENDLINE' &&
               (draftPoint
-                ? '移动鼠标寻找第 2 个锚点并点击确认（画完后可随时拖动任意端点）'
-                : '点第 1 个点后拉动找第 2 个点（支持「点一下→拉动→再点」或「按住直接拖拽」）')}
-            <button onClick={onResetTool}>取消 (Esc)</button>
+                ? tr(
+                    '移动鼠标寻找第 2 个锚点并点击确认（画完后可随时拖动任意端点）',
+                    'Move to second anchor point and click to confirm (drag endpoints anytime)'
+                  )
+                : tr(
+                    '点第 1 个点后拉动找第 2 个点（支持「点一下→拉动→再点」或「按住直接拖拽」）',
+                    'Click first point and move to second point (click-move-click or press-drag)'
+                  ))}
+            <button onClick={onResetTool}>{tr('取消 (Esc)', 'Cancel (Esc)')}</button>
           </div>
         )}
       </div>

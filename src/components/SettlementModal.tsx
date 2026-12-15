@@ -14,6 +14,7 @@ import {
   tradeActionLabel,
 } from '../utils/format';
 import { downloadShareBlob, generateShareCardBlob } from '../utils/shareCard';
+import { useI18n } from '../i18n/I18nContext';
 import { ShareResultButton } from './ShareResultButton';
 
 interface SettlementModalProps {
@@ -35,6 +36,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
   onOpenLeaderboard,
   onJumpToTrade,
 }) => {
+  const { lang, tr } = useI18n();
   const [nameInput, setNameInput] = useState<string>(session.name);
   const [justSaved, setJustSaved] = useState<boolean>(false);
 
@@ -69,6 +71,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
         username: username.trim() || undefined,
         rank: lbResult?.rank,
         totalRanked: lbResult?.totalCount,
+        lang,
       });
       const pctTag = `${stats.returnPct >= 0 ? 'plus' : 'minus'}${Math.abs(stats.returnPct).toFixed(1)}pct`;
       downloadShareBlob(blob, `trader-trainer-btc-${pctTag}.png`);
@@ -145,9 +148,9 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
           <div className="settlement-title">
             <Award size={20} />
             <div>
-              <h2>本局训练复盘结算报告</h2>
+              <h2>{tr('本局训练复盘结算报告', 'Session Settlement Report')}</h2>
               <span>
-                {session.name} · 结算时钟 {formatUTC(session.currentClock)}
+                {session.name} · {tr('结算时钟', 'Settled')} {formatUTC(session.currentClock)}
               </span>
             </div>
           </div>
@@ -157,10 +160,12 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
               className={`save-card-btn ${savedCardOk ? 'saved' : ''}`}
               onClick={handleSaveCardImage}
               disabled={savingCard}
-              title="保存本局战绩图到本地"
+              title={tr('保存本局战绩图到本地', 'Save battle card PNG')}
             >
               {savedCardOk ? <Check size={13} /> : <Download size={13} />}
-              <span>{savedCardOk ? '已保存' : '保存战绩图'}</span>
+              <span>
+                {savedCardOk ? tr('已保存', 'Saved') : tr('保存战绩图', 'Save Card')}
+              </span>
             </button>
             <ShareResultButton
               session={session}
@@ -170,9 +175,13 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
               rank={lbResult?.rank}
               totalRanked={lbResult?.totalCount}
               variant="modal"
-              title="分享战绩"
+              title={tr('分享战绩', 'Share')}
             />
-            <button className="icon-close-btn" onClick={onCloseModal} title="关闭弹窗继续回看图表">
+            <button
+              className="icon-close-btn"
+              onClick={onCloseModal}
+              title={tr('关闭弹窗继续回看图表', 'Close modal')}
+            >
               <X size={18} />
             </button>
           </div>
@@ -181,7 +190,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
         {/* Post-Session Custom Archive Naming */}
         <form className="settlement-rename-bar" onSubmit={handleSaveName}>
           <label>
-            <Edit3 size={13} /> 复盘存档命名：
+            <Edit3 size={13} /> {tr('复盘存档命名：', 'Archive Name:')}
           </label>
           <input
             type="text"
@@ -190,15 +199,18 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
               setNameInput(e.target.value);
               setJustSaved(false);
             }}
-            placeholder="为本次复盘起个名字（如：突破追高复盘 / 顺势纪律局）"
+            placeholder={tr(
+              '为本次复盘起个名字（如：突破追高复盘 / 顺势纪律局）',
+              'Name this session (e.g. Breakout Discipline / Range Fade)'
+            )}
           />
           <button type="submit" className={justSaved ? 'saved' : ''}>
             {justSaved ? (
               <>
-                <Check size={13} /> 已保存
+                <Check size={13} /> {tr('已保存', 'Saved')}
               </>
             ) : (
-              '保存名称'
+              tr('保存名称', 'Save Name')
             )}
           </button>
         </form>
@@ -208,11 +220,17 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
           <div className="lb-submit-left">
             <Trophy size={17} />
             <div>
-              <strong>提交本局战绩至全网排行榜</strong>
+              <strong>{tr('提交本局战绩至全网排行榜', 'Submit Score to Global Leaderboard')}</strong>
               <small>
                 {stats.totalExecutions === 0
-                  ? '本局尚无成交记录，至少成交 1 笔后可参与排名'
-                  : '自定义你的交易员昵称，与全网玩家比拼收益率与低回撤稳健度'}
+                  ? tr(
+                      '本局尚无成交记录，至少成交 1 笔后可参与排名',
+                      'No trades executed — execute at least 1 trade to rank'
+                    )
+                  : tr(
+                      '自定义你的交易员昵称，与全网玩家比拼收益率与低回撤稳健度',
+                      'Enter a custom trader handle to compete on return & Calmar ratio'
+                    )}
               </small>
             </div>
           </div>
@@ -226,7 +244,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
                 setUsername(e.target.value);
                 setLbError(null);
               }}
-              placeholder="输入自定义用户名 (2~20字)"
+              placeholder={tr('输入自定义用户名 (2~20字)', 'Trader handle (2–20 chars)')}
               disabled={stats.totalExecutions === 0 || submittingLb}
             />
             <button
@@ -234,21 +252,29 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
               className="lb-submit-btn"
               disabled={stats.totalExecutions === 0 || submittingLb}
             >
-              <Upload size={13} /> {submittingLb ? '提交中...' : lbResult ? '更新上榜' : '提交上榜'}
+              <Upload size={13} />{' '}
+              {submittingLb
+                ? tr('提交中...', 'Submitting...')
+                : lbResult
+                  ? tr('更新上榜', 'Update')
+                  : tr('提交上榜', 'Submit')}
             </button>
             <button
               type="button"
               className="lb-view-btn"
               onClick={onOpenLeaderboard}
             >
-              查看榜单
+              {tr('查看榜单', 'Leaderboard')}
             </button>
           </form>
 
           {lbError && <div className="lb-inline-error">{lbError}</div>}
           {lbResult && (
             <div className="lb-inline-success">
-              已上榜 · 当前全网收益排名 <b>#{lbResult.rank}</b>（共 {lbResult.totalCount} 条成绩）
+              {tr(
+                `已上榜 · 当前全网收益排名 #${lbResult.rank}（共 ${lbResult.totalCount} 条成绩）`,
+                `Ranked #${lbResult.rank} globally out of ${lbResult.totalCount} entries`
+              )}
             </div>
           )}
         </div>
@@ -256,58 +282,70 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
         {/* Core KPI Grid */}
         <div className="kpi-grid">
           <div className="kpi-card">
-            <small>最终账户净值</small>
+            <small>{tr('最终账户净值', 'Final Equity')}</small>
             <strong>{formatUSDT(stats.finalEquity)} USDT</strong>
             <span className={stats.netPnl >= 0 ? 'text-up' : 'text-down'}>
-              净盈亏 {formatUSDT(stats.netPnl, true)} USDT
+              {tr('净盈亏', 'Net PnL')} {formatUSDT(stats.netPnl, true)} USDT
             </span>
           </div>
 
           <div className="kpi-card">
-            <small>总收益率</small>
+            <small>{tr('总收益率', 'Total Return')}</small>
             <strong className={stats.returnPct >= 0 ? 'text-up' : 'text-down'}>
               {formatPct(stats.returnPct)}
             </strong>
-            <span>初始本金 {formatUSDT(session.initialCapital)}</span>
-          </div>
-
-          <div className="kpi-card">
-            <small>最大净值回撤</small>
-            <strong className="text-down">-{stats.maxDrawdownPct.toFixed(2)}%</strong>
-            <span>风控稳定性核心指标</span>
-          </div>
-
-          <div className="kpi-card">
-            <small>平仓胜率</small>
-            <strong>{stats.winRatePct.toFixed(1)}%</strong>
             <span>
-              {stats.winCount} 胜 / {stats.lossCount} 负 (共 {stats.closedTradeCount} 笔平仓)
+              {tr('初始本金', 'Initial')} {formatUSDT(session.initialCapital)}
             </span>
           </div>
 
           <div className="kpi-card">
-            <small>平均盈亏比 (Payoff)</small>
+            <small>{tr('最大净值回撤', 'Max Drawdown')}</small>
+            <strong className="text-down">-{stats.maxDrawdownPct.toFixed(2)}%</strong>
+            <span>{tr('风控稳定性核心指标', 'Risk discipline metric')}</span>
+          </div>
+
+          <div className="kpi-card">
+            <small>{tr('平仓胜率', 'Win Rate')}</small>
+            <strong>{stats.winRatePct.toFixed(1)}%</strong>
+            <span>
+              {tr(
+                `${stats.winCount} 胜 / ${stats.lossCount} 负 (共 ${stats.closedTradeCount} 笔平仓)`,
+                `${stats.winCount}W / ${stats.lossCount}L (${stats.closedTradeCount} closed)`
+              )}
+            </span>
+          </div>
+
+          <div className="kpi-card">
+            <small>{tr('平均盈亏比 (Payoff)', 'Payoff Ratio')}</small>
             <strong>
               {Number.isFinite(stats.payoffRatio) ? `${stats.payoffRatio.toFixed(2)} : 1` : '∞'}
             </strong>
             <span>
-              均盈 {formatUSDT(stats.avgWin)} / 均亏 {formatUSDT(stats.avgLoss)}
+              {tr('均盈', 'Avg W')} {formatUSDT(stats.avgWin)} / {tr('均亏', 'Avg L')}{' '}
+              {formatUSDT(stats.avgLoss)}
             </span>
           </div>
 
           <div className="kpi-card">
-            <small>累计手续费磨损</small>
+            <small>{tr('累计手续费磨损', 'Total Fees')}</small>
             <strong>{formatUSDT(stats.totalFees)} USDT</strong>
-            <span>共执行 {stats.totalExecutions} 次开平仓成交</span>
+            <span>
+              {tr(
+                `共执行 ${stats.totalExecutions} 次开平仓成交`,
+                `${stats.totalExecutions} total executions`
+              )}
+            </span>
           </div>
         </div>
 
         {/* Equity Curve */}
         <div className="equity-curve-box">
           <div className="curve-header">
-            <span>资金净值曲线 (Equity Curve)</span>
+            <span>{tr('资金净值曲线 (Equity Curve)', 'Equity Curve (USDT)')}</span>
             <span>
-              区间极值：{formatUSDT(chartGeom.minEq)} ~ {formatUSDT(chartGeom.maxEq)} USDT
+              {tr('区间极值：', 'Range: ')}
+              {formatUSDT(chartGeom.minEq)} ~ {formatUSDT(chartGeom.maxEq)} USDT
             </span>
           </div>
           {chartGeom.path ? (
@@ -332,29 +370,38 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
               />
             </svg>
           ) : (
-            <div className="curve-empty">本局回放时长较短，净值点尚不足以绘制曲线</div>
+            <div className="curve-empty">
+              {tr('本局回放时长较短，净值点尚不足以绘制曲线', 'Not enough equity points to plot curve')}
+            </div>
           )}
         </div>
 
         {/* Trade Log with Click-to-Jump on Chart */}
         <div className="settlement-trades-section">
           <div className="curve-header">
-            <span>全部成交明细（点击「定位K线」可回到图表查看当时的进出场位置）</span>
+            <span>
+              {tr(
+                '全部成交明细（点击「定位K线」可回到图表查看当时的进出场位置）',
+                'Execution Log (click Locate to jump directly to the candle on chart)'
+              )}
+            </span>
           </div>
           <div className="settlement-trades-scroll">
             {session.trades.length === 0 ? (
-              <div className="table-empty">本局未产生任何交易</div>
+              <div className="table-empty">
+                {tr('本局未产生任何交易', 'No trades executed in this session')}
+              </div>
             ) : (
               <table className="terminal-table">
                 <thead>
                   <tr>
-                    <th>时间</th>
-                    <th>动作</th>
-                    <th>成交价</th>
-                    <th>数量</th>
-                    <th>手续费</th>
-                    <th>已实现净盈亏</th>
-                    <th>定位</th>
+                    <th>{tr('时间', 'Time')}</th>
+                    <th>{tr('动作', 'Action')}</th>
+                    <th>{tr('成交价', 'Price')}</th>
+                    <th>{tr('数量', 'Size')}</th>
+                    <th>{tr('手续费', 'Fee')}</th>
+                    <th>{tr('已实现净盈亏', 'Realized PnL')}</th>
+                    <th>{tr('定位', 'Chart')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -367,7 +414,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
                             t.side === 'LONG' ? 'pill-long' : 'pill-short'
                           }`}
                         >
-                          {tradeActionLabel(t.action, t.side)}
+                          {tradeActionLabel(t.action, t.side, lang)}
                         </span>
                       </td>
                       <td>{formatPrice(t.price)}</td>
@@ -388,7 +435,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
                             onJumpToTrade(t.time);
                           }}
                         >
-                          <Crosshair size={12} /> 定位K线
+                          <Crosshair size={12} /> {tr('定位K线', 'Locate')}
                         </button>
                       </td>
                     </tr>
@@ -401,10 +448,10 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
 
         <div className="settlement-footer">
           <button className="secondary-btn" onClick={onCloseModal}>
-            回到图表查看买卖点标记
+            {tr('回到图表查看买卖点标记', 'Back to Chart Review')}
           </button>
           <button className="primary-btn" onClick={onBackToLauncher}>
-            <RotateCcw size={15} /> 返回首页开启新一局训练
+            <RotateCcw size={15} /> {tr('返回首页开启新一局训练', 'New Session')}
           </button>
         </div>
       </div>

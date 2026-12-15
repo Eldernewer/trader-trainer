@@ -67,6 +67,7 @@ import {
   Timeframe,
 } from './types/trading';
 import { formatPct, formatPrice, formatUSDT, formatUTC } from './utils/format';
+import { useI18n } from './i18n/I18nContext';
 
 interface ToastNotice {
   id: string;
@@ -75,6 +76,7 @@ interface ToastNotice {
 }
 
 export const App: React.FC = () => {
+  const { tr } = useI18n();
   const [savedSessions, setSavedSessions] = useState<ReplaySession[]>([]);
   const [activeSession, setActiveSession] = useState<ReplaySession | null>(null);
   const [dataset, setDataset] = useState<MarketDataset | null>(null);
@@ -629,7 +631,11 @@ export const App: React.FC = () => {
       {/* Top Control Header */}
       <header className="terminal-topbar" onClick={(e) => e.stopPropagation()}>
         <div className="topbar-left">
-          <button className="nav-back-btn" onClick={handleBackToLauncher} title="保存并返回存档首页">
+          <button
+            className="nav-back-btn"
+            onClick={handleBackToLauncher}
+            title={tr('保存并返回存档首页', 'Save & return home')}
+          >
             <ArrowLeft size={14} />
           </button>
 
@@ -638,9 +644,11 @@ export const App: React.FC = () => {
           <div className="symbol-clock-box">
             <div className="symbol-row">
               <strong>BTCUSDT</strong>
-              <span className="perp-tag">永续</span>
+              <span className="perp-tag">{tr('永续', 'PERP')}</span>
               <span className="source-tag">
-                {dataset.source === 'BINANCE' ? 'Binance 1m 实盘源' : '本地高拟真源'}
+                {dataset.source === 'BINANCE'
+                  ? tr('Binance 1m 实盘源', 'Binance 1m Feed')
+                  : tr('本地高拟真源', 'Local Calibrated')}
               </span>
             </div>
             <div className="clock-row">
@@ -656,20 +664,20 @@ export const App: React.FC = () => {
             className={`play-toggle-btn ${isPlaying ? 'playing' : ''}`}
             disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
             onClick={() => setIsPlaying((p) => !p)}
-            title="空格键 (Space) 播放 / 暂停"
+            title={tr('空格键 (Space) 播放 / 暂停', 'Space: Play / Pause')}
           >
             {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-            <span>{isPlaying ? '暂停' : '播放'}</span>
+            <span>{isPlaying ? tr('暂停', 'Pause') : tr('播放', 'Play')}</span>
           </button>
 
           <button
             className="step-btn"
             disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
             onClick={handleStepNextBar}
-            title="右方向键 (→) 步进下一根主图 K 线"
+            title={tr('右方向键 (→) 步进下一根主图 K 线', 'Right Arrow (→): Step next bar')}
           >
             <SkipForward size={14} />
-            <span>+1 K线</span>
+            <span>{tr('+1 K线', '+1 Bar')}</span>
           </button>
 
           <div className="speed-selector">
@@ -690,11 +698,11 @@ export const App: React.FC = () => {
               className={`tool-btn ${openPopover === 'AUTOPAUSE' ? 'active' : ''}`}
               onClick={() => setOpenPopover(openPopover === 'AUTOPAUSE' ? null : 'AUTOPAUSE')}
             >
-              <Bell size={14} /> 自动暂停
+              <Bell size={14} /> {tr('自动暂停', 'Auto-Pause')}
             </button>
             {openPopover === 'AUTOPAUSE' && (
               <div className="dropdown-popover">
-                <h4>智能自动暂停触发器</h4>
+                <h4>{tr('智能自动暂停触发器', 'Auto-Pause Triggers')}</h4>
                 <label className="pop-check">
                   <input
                     type="checkbox"
@@ -706,7 +714,7 @@ export const App: React.FC = () => {
                       })
                     }
                   />
-                  <span>限价委托成交时暂停</span>
+                  <span>{tr('限价委托成交时暂停', 'Pause on limit order fill')}</span>
                 </label>
                 <label className="pop-check">
                   <input
@@ -719,7 +727,7 @@ export const App: React.FC = () => {
                       })
                     }
                   />
-                  <span>止盈 / 止损触发时暂停</span>
+                  <span>{tr('止盈 / 止损触发时暂停', 'Pause on TP / SL trigger')}</span>
                 </label>
                 <label className="pop-check">
                   <input
@@ -732,7 +740,7 @@ export const App: React.FC = () => {
                       })
                     }
                   />
-                  <span>触及图表价格预警线暂停</span>
+                  <span>{tr('触及图表价格预警线暂停', 'Pause on price alert line')}</span>
                 </label>
                 <label className="pop-check">
                   <input
@@ -745,7 +753,7 @@ export const App: React.FC = () => {
                       })
                     }
                   />
-                  <span>高星级宏观事件前15m暂停</span>
+                  <span>{tr('高星级宏观事件前15m暂停', 'Pause 15m before high-impact macro')}</span>
                 </label>
               </div>
             )}
@@ -757,16 +765,16 @@ export const App: React.FC = () => {
           <button
             className={`tool-btn ${activeSession.layoutMode === 'SINGLE' ? 'active' : ''}`}
             onClick={() => setActiveSession({ ...activeSession, layoutMode: 'SINGLE' })}
-            title="单图模式"
+            title={tr('单图模式', 'Single chart')}
           >
-            <Square size={13} /> 单图
+            <Square size={13} /> {tr('单图', 'Single')}
           </button>
           <button
             className={`tool-btn ${activeSession.layoutMode === 'DUAL' ? 'active' : ''}`}
             onClick={() => setActiveSession({ ...activeSession, layoutMode: 'DUAL' })}
-            title="左右双周期同屏"
+            title={tr('左右双周期同屏', 'Dual split-screen')}
           >
-            <Columns size={13} /> 双图
+            <Columns size={13} /> {tr('双图', 'Dual')}
           </button>
 
           <div className="popover-anchor">
@@ -774,11 +782,11 @@ export const App: React.FC = () => {
               className={`tool-btn ${openPopover === 'TF' ? 'active' : ''}`}
               onClick={() => setOpenPopover(openPopover === 'TF' ? null : 'TF')}
             >
-              <CheckSquare size={13} /> 周期
+              <CheckSquare size={13} /> {tr('周期', 'TF')}
             </button>
             {openPopover === 'TF' && (
               <div className="dropdown-popover">
-                <h4>配置常驻 K 线周期</h4>
+                <h4>{tr('配置常驻 K 线周期', 'Pinned Timeframes')}</h4>
                 {ALL_TIMEFRAMES.map((tf) => (
                   <label key={tf} className="pop-check">
                     <input
@@ -796,7 +804,7 @@ export const App: React.FC = () => {
                       }}
                     />
                     <span>
-                      {TIMEFRAME_LABELS[tf]} ({tf})
+                      {tr(`${TIMEFRAME_LABELS[tf]} (${tf})`, tf.toUpperCase())}
                     </span>
                   </label>
                 ))}
@@ -810,19 +818,19 @@ export const App: React.FC = () => {
               className={`tool-btn ${openPopover === 'IND' ? 'active' : ''}`}
               onClick={() => setOpenPopover(openPopover === 'IND' ? null : 'IND')}
             >
-              <Settings2 size={13} /> 均线/量
+              <Settings2 size={13} /> {tr('均线/量', 'MA/Vol')}
             </button>
             {openPopover === 'IND' && (
               <div className="dropdown-popover ind-custom-popover">
                 <div className="pop-header-row">
-                  <h4>自定义 EMA / MA 周期与颜色</h4>
+                  <h4>{tr('自定义 EMA / MA 周期与颜色', 'Custom EMA / MA & Colors')}</h4>
                   <button
                     type="button"
                     className="reset-ma-btn"
                     onClick={() => updateIndicators(structuredClone(DEFAULT_INDICATOR_CONFIG))}
-                    title="重置为默认 EMA 7 / 25 / 99"
+                    title={tr('重置为默认 EMA 7 / 25 / 99', 'Reset to default EMA 7/25/99')}
                   >
-                    <RotateCcw size={11} /> 默认 7/25/99
+                    <RotateCcw size={11} /> {tr('默认 7/25/99', 'Reset 7/25/99')}
                   </button>
                 </div>
 
@@ -837,7 +845,7 @@ export const App: React.FC = () => {
                       })
                     }
                   />
-                  <span>显示底部成交量 (Volume)</span>
+                  <span>{tr('显示底部成交量 (Volume)', 'Show Volume')}</span>
                 </label>
 
                 <label className="pop-check">
@@ -851,7 +859,7 @@ export const App: React.FC = () => {
                       })
                     }
                   />
-                  <span>在右侧价格轴显示均线数值标签</span>
+                  <span>{tr('在右侧价格轴显示均线数值标签', 'Show MA labels on price axis')}</span>
                 </label>
 
                 <div className="ma-editor-list">
@@ -942,7 +950,7 @@ export const App: React.FC = () => {
                       updateIndicators({ ...activeSession.indicators, maList: list });
                     }}
                   >
-                    <Plus size={13} /> 新增自定义均线
+                    <Plus size={13} /> {tr('新增自定义均线', 'Add Custom MA')}
                   </button>
                 )}
               </div>
@@ -955,35 +963,35 @@ export const App: React.FC = () => {
           <button
             className={`tool-btn ${drawingTool === 'CURSOR' ? 'active' : ''}`}
             onClick={() => setDrawingTool('CURSOR')}
-            title="常规看盘指针"
+            title={tr('常规看盘指针', 'Cursor')}
           >
             <MousePointer size={13} />
           </button>
           <button
             className={`tool-btn ${drawingTool === 'HLINE' ? 'active' : ''}`}
             onClick={() => setDrawingTool(drawingTool === 'HLINE' ? 'CURSOR' : 'HLINE')}
-            title="绘制水平支撑/阻力线"
+            title={tr('绘制水平支撑/阻力线', 'Draw horizontal S/R line')}
           >
-            <Minus size={13} /> 支撑线
+            <Minus size={13} /> {tr('支撑线', 'S/R')}
           </button>
           <button
             className={`tool-btn ${drawingTool === 'ALERT_LINE' ? 'active' : ''}`}
             onClick={() => setDrawingTool(drawingTool === 'ALERT_LINE' ? 'CURSOR' : 'ALERT_LINE')}
-            title="放置价格预警线（触及自动暂停）"
+            title={tr('放置价格预警线（触及自动暂停）', 'Place price alert line (auto-pauses)')}
           >
-            <Bell size={13} /> 预警线
+            <Bell size={13} /> {tr('预警线', 'Alert')}
           </button>
           <button
             className={`tool-btn ${drawingTool === 'TRENDLINE' ? 'active' : ''}`}
             onClick={() => setDrawingTool(drawingTool === 'TRENDLINE' ? 'CURSOR' : 'TRENDLINE')}
-            title="绘制跨周期同步趋势线"
+            title={tr('绘制跨周期同步趋势线', 'Draw synced trendline')}
           >
-            <TrendingUp size={13} /> 趋势线
+            <TrendingUp size={13} /> {tr('趋势线', 'Trend')}
           </button>
           {activeSession.drawings.length > 0 && (
             <button
               className="tool-btn"
-              title="清空全部画线"
+              title={tr('清空全部画线', 'Clear all drawings')}
               onClick={() => setActiveSession({ ...activeSession, drawings: [] })}
             >
               <Trash2 size={13} />
@@ -1000,26 +1008,26 @@ export const App: React.FC = () => {
                 calendarEnabled: !activeSession.calendarEnabled,
               })
             }
-            title="开关结构化财经日历模块"
+            title={tr('开关结构化财经日历模块', 'Toggle Economic Calendar panel')}
           >
-            <Calendar size={13} /> 财经日历
+            <Calendar size={13} /> {tr('财经日历', 'Calendar')}
           </button>
         </div>
 
         {/* Right Account Summary & Settle Button */}
         <div className="topbar-account">
           <div className="acct-stat">
-            <small>账户净值</small>
+            <small>{tr('账户净值', 'Equity')}</small>
             <strong>{formatUSDT(equity)}</strong>
           </div>
           <div className="acct-stat">
-            <small>浮动盈亏</small>
+            <small>{tr('浮动盈亏', 'Unrealized')}</small>
             <strong className={unrealized >= 0 ? 'text-up' : 'text-down'}>
               {formatUSDT(unrealized, true)}
             </strong>
           </div>
           <div className="acct-stat">
-            <small>总收益率</small>
+            <small>{tr('总收益率', 'Return')}</small>
             <strong className={totalReturnPct >= 0 ? 'text-up' : 'text-down'}>
               {formatPct(totalReturnPct)}
             </strong>
@@ -1027,11 +1035,11 @@ export const App: React.FC = () => {
 
           {activeSession.status === 'COMPLETED' ? (
             <button className="settle-btn done" onClick={() => setShowSettlement(true)}>
-              <Activity size={14} /> 查看复盘报告
+              <Activity size={14} /> {tr('查看复盘报告', 'Report')}
             </button>
           ) : (
             <button className="settle-btn" onClick={handleFinishSession}>
-              <Flag size={14} /> 结束结算
+              <Flag size={14} /> {tr('结束结算', 'Settle')}
             </button>
           )}
         </div>
@@ -1040,8 +1048,13 @@ export const App: React.FC = () => {
       {/* Warmup Fly-through Banner */}
       {warmupClock !== null && (
         <div className="warmup-banner">
-          <span>PRE-SESSION WARMUP · 正在快速推演开局前历史走势 ({formatUTC(warmupClock)})</span>
-          <button onClick={() => setWarmupClock(null)}>跳过热身</button>
+          <span>
+            {tr(
+              `PRE-SESSION WARMUP · 正在快速推演开局前历史走势 (${formatUTC(warmupClock)})`,
+              `PRE-SESSION WARMUP · Fast-forwarding pre-session context (${formatUTC(warmupClock)})`
+            )}
+          </span>
+          <button onClick={() => setWarmupClock(null)}>{tr('跳过热身', 'Skip')}</button>
         </div>
       )}
 
@@ -1075,7 +1088,7 @@ export const App: React.FC = () => {
           <div className="breaking-popup-top">
             <div className="breaking-popup-badges">
               <span className="live-pulse-dot" />
-              <span className="breaking-label">突发快讯</span>
+              <span className="breaking-label">{tr('突发快讯', 'BREAKING')}</span>
               <span className={`news-tag tag-${activePopupNews.tag.replace('/', '_')}`}>
                 {activePopupNews.tag}
               </span>
@@ -1084,7 +1097,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="breaking-dismiss-btn"
-              title="关闭此条快讯"
+              title={tr('关闭此条快讯', 'Dismiss')}
               onClick={(e) => {
                 e.stopPropagation();
                 setActivePopupNews(null);
@@ -1102,9 +1115,11 @@ export const App: React.FC = () => {
           <h4>{activePopupNews.title}</h4>
           <p>{activePopupNews.text}</p>
           <div className="breaking-popup-footer">
-            <span>点击查看完整突发快讯流 →</span>
+            <span>{tr('点击查看完整突发快讯流 →', 'Open full news wire →')}</span>
             {newsQueueRef.current.length > 0 && (
-              <span className="queue-count-badge">+{newsQueueRef.current.length} 条待播</span>
+              <span className="queue-count-badge">
+                +{newsQueueRef.current.length} {tr('条待播', 'queued')}
+              </span>
             )}
           </div>
           <div
@@ -1389,11 +1404,11 @@ export const App: React.FC = () => {
                     activeSession.position.side === 'LONG' ? 'pill-long' : 'pill-short'
                   }`}
                 >
-                  {activeSession.position.side === 'LONG' ? '多' : '空'}{' '}
+                  {activeSession.position.side === 'LONG' ? tr('多', 'LONG') : tr('空', 'SHORT')}{' '}
                   {activeSession.position.leverage}x
                 </span>
                 <span className="mpq-size">
-                  {activeSession.position.size} BTC · 均价{' '}
+                  {activeSession.position.size} BTC · {tr('均价', 'Entry')}{' '}
                   {formatPrice(activeSession.position.entryPrice)}
                 </span>
               </div>
@@ -1401,7 +1416,7 @@ export const App: React.FC = () => {
                 <strong className={unrealized >= 0 ? 'text-up' : 'text-down'}>
                   {formatUSDT(unrealized, true)} USDT
                 </strong>
-                <span className="mpq-manage">管理 →</span>
+                <span className="mpq-manage">{tr('管理 →', 'Manage →')}</span>
               </div>
             </button>
           )}
@@ -1415,7 +1430,7 @@ export const App: React.FC = () => {
               }
             >
               <Layers size={14} />
-              <span>持仓/记录</span>
+              <span>{tr('持仓/记录', 'Positions')}</span>
               {(activeSession.position || activeSession.openOrders.length > 0) && (
                 <em className="mobile-dock-badge">
                   {(activeSession.position ? 1 : 0) + activeSession.openOrders.length}
@@ -1429,7 +1444,7 @@ export const App: React.FC = () => {
               disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
               onClick={() => setMobileSheet('TRADE')}
             >
-              买入 / 做多
+              {tr('买入 / 做多', 'Buy / Long')}
             </button>
 
             <button
@@ -1438,7 +1453,7 @@ export const App: React.FC = () => {
               disabled={warmupClock !== null || activeSession.status === 'COMPLETED'}
               onClick={() => setMobileSheet('TRADE')}
             >
-              卖出 / 做空
+              {tr('卖出 / 做空', 'Sell / Short')}
             </button>
           </div>
 
@@ -1457,8 +1472,8 @@ export const App: React.FC = () => {
                     <span className="mobile-sheet-pill" />
                     <strong>
                       {mobileSheet === 'TRADE'
-                        ? `合约下单 · BTCUSDT (${formatPrice(markPrice)})`
-                        : '持仓、委托与交易记录'}
+                        ? `${tr('合约下单', 'Order')} · BTCUSDT (${formatPrice(markPrice)})`
+                        : tr('持仓、委托与交易记录', 'Positions, Orders & History')}
                     </strong>
                   </div>
                   <button
@@ -1642,15 +1657,29 @@ export const App: React.FC = () => {
           <div className="warmup-calendar-card">
             <div className="warmup-cal-header">
               <Calendar size={18} />
-              <h3>是否开启「结构化财经日历」面板？</h3>
+              <h3>
+                {tr(
+                  '是否开启「结构化财经日历」面板？',
+                  'Enable Structured Economic Calendar?'
+                )}
+              </h3>
             </div>
             <p className="warmup-cal-desc">
-              开启后将在底部新增美国 CPI、非农（NFP）与 FOMC 利率决议日程表，未到公布时刻严格隐藏公布值，并支持公布前自动暂停。
+              {tr(
+                '开启后将在底部新增美国 CPI、非农（NFP）与 FOMC 利率决议日程表，未到公布时刻严格隐藏公布值，并支持公布前自动暂停。',
+                'Adds US CPI, Non-Farm Payrolls (NFP), and FOMC schedules. Actual values stay strictly masked until release time with optional auto-pause.'
+              )}
             </p>
             <div className="warmup-cal-hint">
               {warmupClock !== null
-                ? '背景正在为你推演前序走势，选择完毕即可直接进入交易'
-                : '前序走势已准备就绪，选完即可开始交易（盘中亦可在顶栏随时切换）'}
+                ? tr(
+                    '背景正在为你推演前序走势，选择完毕即可直接进入交易',
+                    'Pre-session context is playing in the background — choose to proceed.'
+                  )
+                : tr(
+                    '前序走势已准备就绪，选完即可开始交易（盘中亦可在顶栏随时切换）',
+                    'Pre-session context is ready — you can also toggle this anytime in the toolbar.'
+                  )}
             </div>
             <div className="warmup-cal-actions">
               <button
@@ -1661,7 +1690,7 @@ export const App: React.FC = () => {
                   setShowCalendarPrompt(false);
                 }}
               >
-                暂不开启（纯净看盘）
+                {tr('暂不开启（纯净看盘）', 'Skip (Clean Chart)')}
               </button>
               <button
                 type="button"
@@ -1669,10 +1698,13 @@ export const App: React.FC = () => {
                 onClick={() => {
                   setActiveSession((prev) => (prev ? { ...prev, calendarEnabled: true } : prev));
                   setShowCalendarPrompt(false);
-                  pushToast('已开启底部「结构化财经日历」面板', 'success');
+                  pushToast(
+                    tr('已开启底部「结构化财经日历」面板', 'Economic Calendar enabled'),
+                    'success'
+                  );
                 }}
               >
-                开启财经日历
+                {tr('开启财经日历', 'Enable Calendar')}
               </button>
             </div>
           </div>
@@ -1700,9 +1732,9 @@ export const App: React.FC = () => {
           >
             <div className="start-guide-eyebrow">
               <span className="signal-square" />
-              READY TO TRADE // 行情已停在起点
+              {tr('READY TO TRADE // 行情已停在起点', 'READY TO TRADE // PAUSED AT START')}
             </div>
-            <h3>开始前快速了解操作方式</h3>
+            <h3>{tr('开始前快速了解操作方式', 'Quick Controls Before You Start')}</h3>
 
             <div className="guide-shortcut-list">
               <div className="guide-shortcut-row">
@@ -1710,8 +1742,13 @@ export const App: React.FC = () => {
                   <kbd>Space</kbd>
                 </div>
                 <div>
-                  <strong>开始 / 暂停行情推演</strong>
-                  <small>随时按空格键（或点击顶部「播放 / 暂停」）启动或定格盘面，暂停时也可从容下单分析。</small>
+                  <strong>{tr('开始 / 暂停行情推演', 'Play / Pause Market Replay')}</strong>
+                  <small>
+                    {tr(
+                      '随时按空格键（或点击顶部「播放 / 暂停」）启动或定格盘面，暂停时也可从容下单分析。',
+                      'Press Space (or click Play/Pause in the top bar) anytime. You can analyze charts and place orders while paused.'
+                    )}
+                  </small>
                 </div>
               </div>
 
@@ -1720,8 +1757,13 @@ export const App: React.FC = () => {
                   <kbd>→</kbd>
                 </div>
                 <div>
-                  <strong>单步步进下一根 K 线 · 自由调速</strong>
-                  <small>按右方向键（或点「+1 K线」）逐根推进；顶栏可随时切换 1s=5m / 15m / 1h 倍速与单/双图。</small>
+                  <strong>{tr('单步步进下一根 K 线 · 自由调速', 'Step Bar-by-Bar & Adjust Speed')}</strong>
+                  <small>
+                    {tr(
+                      '按右方向键（或点「+1 K线」）逐根推进；顶栏可随时切换 1s=5m / 15m / 1h 倍速与单/双图。',
+                      'Press Right Arrow (or +1 Bar) to advance one candle. Switch replay speed (1s=5m / 15m / 1h) anytime.'
+                    )}
+                  </small>
                 </div>
               </div>
 
@@ -1730,8 +1772,13 @@ export const App: React.FC = () => {
                   <kbd>Del</kbd>
                 </div>
                 <div>
-                  <strong>画线与下单 · 结算可冲击排行榜</strong>
-                  <small>右侧面板支持逐仓/全仓市价与限价单；图上支撑线与趋势线可直接拖动微调或按 Delete 删除。</small>
+                  <strong>{tr('画线与下单 · 结算可冲击排行榜', 'Draw, Trade & Rank Globally')}</strong>
+                  <small>
+                    {tr(
+                      '右侧面板支持逐仓/全仓市价与限价单；图上支撑线与趋势线可直接拖动微调或按 Delete 删除。',
+                      'Trade Isolated/Cross Market & Limit orders with TP/SL. Drag support & trendlines directly or press Delete to remove.'
+                    )}
+                  </small>
                 </div>
               </div>
             </div>
@@ -1743,7 +1790,7 @@ export const App: React.FC = () => {
                   checked={dontShowGuideAgain}
                   onChange={(e) => setDontShowGuideAgain(e.target.checked)}
                 />
-                <span>下次进入不再弹出</span>
+                <span>{tr('下次进入不再弹出', 'Don’t show again')}</span>
               </label>
 
               <div className="warmup-cal-actions">
@@ -1761,7 +1808,7 @@ export const App: React.FC = () => {
                     setShowStartGuide(false);
                   }}
                 >
-                  先观察盘面
+                  {tr('先观察盘面', 'Inspect Chart First')}
                 </button>
                 <button
                   type="button"
@@ -1780,7 +1827,7 @@ export const App: React.FC = () => {
                     }
                   }}
                 >
-                  <Play size={13} /> 立即开始行情 (Space)
+                  <Play size={13} /> {tr('立即开始行情 (Space)', 'Start Replay (Space)')}
                 </button>
               </div>
             </div>

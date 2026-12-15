@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight, Trash2 } from 'lucide-react';
 import { loadSavedUsername } from '../data/leaderboardService';
 import { SCENARIO_PRESETS } from '../data/scenarios';
 import { computeArchiveAnalytics } from '../engine/analytics';
+import { useI18n } from '../i18n/I18nContext';
 import {
   ReplaySession,
   ScenarioPreset,
@@ -34,23 +35,23 @@ interface SessionLauncherProps {
 type LaunchMode = 'RANDOM' | 'SCENARIO';
 type YearChoice = 'ALL' | '2019' | '2020' | '2021' | '2022' | '2023' | '2024' | '2025' | '2026';
 
-const YEAR_OPTIONS: { value: YearChoice; label: string; sub: string }[] = [
-  { value: 'ALL', label: 'ALL', sub: '全部随机' },
-  { value: '2019', label: '2019', sub: '筑底' },
-  { value: '2020', label: '2020', sub: '减半' },
-  { value: '2021', label: '2021', sub: '牛市' },
-  { value: '2022', label: '2022', sub: '加息' },
-  { value: '2023', label: '2023', sub: '修复' },
-  { value: '2024', label: '2024', sub: 'ETF' },
-  { value: '2025', label: '2025', sub: '机构' },
-  { value: '2026', label: '2026', sub: '最新' },
+const YEAR_OPTIONS: { value: YearChoice; label: string; subZh: string; subEn: string }[] = [
+  { value: 'ALL', label: 'ALL', subZh: '全部随机', subEn: 'Any Year' },
+  { value: '2019', label: '2019', subZh: '筑底', subEn: 'Bottom' },
+  { value: '2020', label: '2020', subZh: '减半', subEn: 'Halving' },
+  { value: '2021', label: '2021', subZh: '牛市', subEn: 'Bull Run' },
+  { value: '2022', label: '2022', subZh: '加息', subEn: 'Bear / Hikes' },
+  { value: '2023', label: '2023', subZh: '修复', subEn: 'Recovery' },
+  { value: '2024', label: '2024', subZh: 'ETF', subEn: 'Spot ETF' },
+  { value: '2025', label: '2025', subZh: '机构', subEn: 'Institutional' },
+  { value: '2026', label: '2026', subZh: '最新', subEn: 'Latest' },
 ];
 
 const DURATION_OPTIONS = [
-  { days: 3, code: '3D', label: '3 天 · 短线节奏' },
-  { days: 7, code: '7D', label: '7 天 · 标准一周' },
-  { days: 14, code: '14D', label: '14 天 · 波段推演' },
-  { days: 30, code: '30D', label: '30 天 · 月度周期' },
+  { days: 3, code: '3D', labelZh: '3 天 · 短线节奏', labelEn: '3 Days · Scalping' },
+  { days: 7, code: '7D', labelZh: '7 天 · 标准一周', labelEn: '7 Days · Standard Week' },
+  { days: 14, code: '14D', labelZh: '14 天 · 波段推演', labelEn: '14 Days · Swing Replay' },
+  { days: 30, code: '30D', labelZh: '30 天 · 月度周期', labelEn: '30 Days · Full Month' },
 ];
 
 const DEFAULT_CAPITAL = 10000;
@@ -100,6 +101,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
   onDeleteSession,
   onOpenLeaderboard,
 }) => {
+  const { lang, setLang, tr } = useI18n();
   const [launchMode, setLaunchMode] = useState<LaunchMode>('RANDOM');
   const [selectedYear, setSelectedYear] = useState<YearChoice>('ALL');
   const [durationDays, setDurationDays] = useState<number>(7);
@@ -110,9 +112,17 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
     e.preventDefault();
     if (launchMode === 'RANDOM') {
       const picked = pickRandomWindow(selectedYear, durationDays);
-      const yearLabel = selectedYear === 'ALL' ? '全历史随机' : `${selectedYear}年随机`;
+      const yearLabel =
+        lang === 'en'
+          ? selectedYear === 'ALL'
+            ? 'Random'
+            : `${selectedYear} Random`
+          : selectedYear === 'ALL'
+            ? '全历史随机'
+            : `${selectedYear}年随机`;
+      const spanSuffix = lang === 'en' ? `${durationDays}D` : `${durationDays}天`;
       onStartNewSession({
-        name: `${yearLabel} · ${picked.start} (${durationDays}天)`,
+        name: `${yearLabel} · ${picked.start} (${spanSuffix})`,
         startDate: picked.start,
         endDate: picked.end,
         initialCapital: DEFAULT_CAPITAL,
@@ -121,7 +131,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
       });
     } else {
       onStartNewSession({
-        name: selectedPreset.title,
+        name: lang === 'en' ? selectedPreset.titleEn ?? selectedPreset.title : selectedPreset.title,
         scenarioId: selectedPreset.id,
         startDate: selectedPreset.startDate,
         endDate: selectedPreset.endDate,
@@ -143,14 +153,32 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
             <span className="meta-dot" />
             <span className="mono-spec">1M ENGINE</span>
           </div>
-          <button
-            type="button"
-            className="swiss-nav-btn"
-            onClick={onOpenLeaderboard}
-          >
-            <span>全网排行榜</span>
-            <ArrowUpRight size={14} />
-          </button>
+          <div className="swiss-header-actions">
+            <div className="swiss-lang-switch" role="group" aria-label="Language">
+              <button
+                type="button"
+                className={lang === 'zh' ? 'active' : ''}
+                onClick={() => setLang('zh')}
+              >
+                中文
+              </button>
+              <button
+                type="button"
+                className={lang === 'en' ? 'active' : ''}
+                onClick={() => setLang('en')}
+              >
+                EN
+              </button>
+            </div>
+            <button
+              type="button"
+              className="swiss-nav-btn"
+              onClick={onOpenLeaderboard}
+            >
+              <span>{tr('全网排行榜', 'Leaderboard')}</span>
+              <ArrowUpRight size={14} />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -161,9 +189,17 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
             <span className="signal-square" />
             MARKET REPLAY WORKBENCH / 2019 — 2026
           </div>
-          <h1>在真实历史行情里，打磨盘感与执行力。</h1>
+          <h1>
+            {tr(
+              '在真实历史行情里，打磨盘感与执行力。',
+              'Sharpen execution & discipline on real historical markets.'
+            )}
+          </h1>
           <p>
-            基于 1 分钟级真实历史明细动态合成多周期走势。零未来函数，默认配置 10,000 USDT 模拟账户，随时进入实盘推演。
+            {tr(
+              '基于 1 分钟级真实历史明细动态合成多周期走势。零未来函数，默认配置 10,000 USDT 模拟账户，随时进入实盘推演。',
+              'Zero-lookahead multi-timeframe replay synthesized from 1-minute historical bars. Pre-loaded with 10,000 USDT paper capital — jump straight into live execution.'
+            )}
           </p>
         </section>
 
@@ -176,7 +212,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
               onClick={() => setLaunchMode('RANDOM')}
             >
               <span className="tab-index">01</span>
-              <span>随机行情训练</span>
+              <span>{tr('随机行情训练', 'Random Replay')}</span>
             </button>
             <button
               type="button"
@@ -184,7 +220,12 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
               onClick={() => setLaunchMode('SCENARIO')}
             >
               <span className="tab-index">02</span>
-              <span>经典极端战役 ({SCENARIO_PRESETS.length})</span>
+              <span>
+                {tr(
+                  `经典极端战役 (${SCENARIO_PRESETS.length})`,
+                  `Historic Campaigns (${SCENARIO_PRESETS.length})`
+                )}
+              </span>
             </button>
           </div>
 
@@ -194,7 +235,9 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                 {/* Year Ruler */}
                 <div className="swiss-ruler-group">
                   <div className="swiss-ruler-header">
-                    <span className="ruler-label">YEAR RANGE / 年份区间</span>
+                    <span className="ruler-label">
+                      {tr('YEAR RANGE / 年份区间', 'YEAR RANGE')}
+                    </span>
                     <span className="ruler-current">
                       {selectedYear === 'ALL' ? '2019 — 2026 RANDOM' : `${selectedYear} FULL YEAR`}
                     </span>
@@ -208,7 +251,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                         onClick={() => setSelectedYear(y.value)}
                       >
                         <span className="cell-main">{y.label}</span>
-                        <span className="cell-sub">{y.sub}</span>
+                        <span className="cell-sub">{lang === 'en' ? y.subEn : y.subZh}</span>
                       </button>
                     ))}
                   </div>
@@ -217,7 +260,9 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                 {/* Duration Ruler */}
                 <div className="swiss-ruler-group">
                   <div className="swiss-ruler-header">
-                    <span className="ruler-label">SESSION SPAN / 训练跨度</span>
+                    <span className="ruler-label">
+                      {tr('SESSION SPAN / 训练跨度', 'SESSION SPAN')}
+                    </span>
                     <span className="ruler-current">{durationDays} DAYS</span>
                   </div>
                   <div className="swiss-duration-ruler">
@@ -229,7 +274,9 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                         onClick={() => setDurationDays(opt.days)}
                       >
                         <span className="cell-main">{opt.code}</span>
-                        <span className="cell-sub">{opt.label}</span>
+                        <span className="cell-sub">
+                          {lang === 'en' ? opt.labelEn : opt.labelZh}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -249,10 +296,16 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                       <span className="sc-date">
                         {p.startDate} → {p.endDate}
                       </span>
-                      <span className="sc-tag">{p.tag}</span>
+                      <span className="sc-tag">
+                        {lang === 'en' ? p.tagEn ?? p.tag : p.tag}
+                      </span>
                     </div>
-                    <strong className="sc-title">{p.title}</strong>
-                    <p className="sc-summary">{p.summary}</p>
+                    <strong className="sc-title">
+                      {lang === 'en' ? p.titleEn ?? p.title : p.title}
+                    </strong>
+                    <p className="sc-summary">
+                      {lang === 'en' ? p.summaryEn ?? p.summary : p.summary}
+                    </p>
                   </button>
                 ))}
               </div>
@@ -265,7 +318,12 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                 <span className="meta-dot" />
                 <span>5m · 15m · 1h · 4h · 1d · 1w</span>
                 <span className="meta-dot" />
-                <span>盘内自由切换周期与均线</span>
+                <span>
+                  {tr(
+                    '盘内自由切换周期与均线',
+                    'Switch timeframes & custom EMAs live'
+                  )}
+                </span>
               </div>
 
               {isLoading ? (
@@ -280,7 +338,9 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                 </div>
               ) : (
                 <button type="submit" className="swiss-primary-cta">
-                  <span>加载历史数据并进入模拟盘</span>
+                  <span>
+                    {tr('加载历史数据并进入模拟盘', 'Load Historical Data & Trade')}
+                  </span>
                   <ArrowRight size={15} />
                 </button>
               )}
@@ -291,27 +351,32 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
         {/* Bottom Local Archives — Clean Editorial Table */}
         <section className="swiss-archives">
           <div className="swiss-archives-header">
-            <span className="ruler-label">LOCAL ARCHIVES / 本地训练存档</span>
+            <span className="ruler-label">
+              {tr('LOCAL ARCHIVES / 本地训练存档', 'LOCAL ARCHIVES')}
+            </span>
             <span className="ruler-current">{savedSessions.length} RECORDS</span>
           </div>
 
           {savedSessions.length === 0 ? (
             <div className="swiss-archives-empty">
-              暂无本地记录。进入模拟盘后进度会自动保存在当前浏览器中，复盘结算时可自定义命名或提交至全网排行榜。
+              {tr(
+                '暂无本地记录。进入模拟盘后进度会自动保存在当前浏览器中，复盘结算时可自定义命名或提交至全网排行榜。',
+                'No local sessions yet. Progress auto-saves in your browser — rename or submit your score to the global leaderboard upon settlement.'
+              )}
             </div>
           ) : (
             <div className="swiss-archives-table-wrap">
               <table className="swiss-archives-table">
                 <thead>
                   <tr>
-                    <th>存档名称</th>
-                    <th>状态</th>
-                    <th>当前时钟</th>
-                    <th>进度</th>
-                    <th>净值 (USDT)</th>
-                    <th>收益率</th>
-                    <th>成交</th>
-                    <th style={{ textAlign: 'right' }}>操作</th>
+                    <th>{tr('存档名称', 'Session')}</th>
+                    <th>{tr('状态', 'Status')}</th>
+                    <th>{tr('当前时钟', 'Clock')}</th>
+                    <th>{tr('进度', 'Progress')}</th>
+                    <th>{tr('净值 (USDT)', 'Equity (USDT)')}</th>
+                    <th>{tr('收益率', 'Return')}</th>
+                    <th>{tr('成交', 'Trades')}</th>
+                    <th style={{ textAlign: 'right' }}>{tr('操作', 'Actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -334,7 +399,9 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                               s.status === 'COMPLETED' ? 'done' : 'live'
                             }`}
                           >
-                            {s.status === 'COMPLETED' ? '已结算' : '进行中'}
+                            {s.status === 'COMPLETED'
+                              ? tr('已结算', 'Settled')
+                              : tr('进行中', 'Active')}
                           </span>
                         </td>
                         <td className="mono-cell">{formatUTC(s.currentClock)}</td>
@@ -353,7 +420,9 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                             disabled={isLoading}
                             onClick={() => onResumeSession(s)}
                           >
-                            {s.status === 'COMPLETED' ? '复盘' : '继续'}
+                            {s.status === 'COMPLETED'
+                              ? tr('复盘', 'Review')
+                              : tr('继续', 'Resume')}
                           </button>
                           <ShareResultButton
                             session={s}
@@ -361,12 +430,12 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                             sessionTitle={s.name}
                             username={savedUsername || undefined}
                             variant="table"
-                            title="分享此存档战绩"
+                            title={tr('分享此存档战绩', 'Share session result')}
                           />
                           <button
                             type="button"
                             className="arch-del-btn"
-                            title="删除存档"
+                            title={tr('删除存档', 'Delete archive')}
                             onClick={() => onDeleteSession(s.id)}
                           >
                             <Trash2 size={13} />

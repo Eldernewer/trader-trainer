@@ -5394,6 +5394,47 @@ input {
   color: var(--bg-primary);
 }
 
+.swiss-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.swiss-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.swiss-lang-switch button {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 1px;
+  cursor: pointer;
+  line-height: 1.2;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.swiss-lang-switch button:hover {
+  color: var(--text-primary);
+}
+
+.swiss-lang-switch button.active {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  font-weight: 700;
+}
+
 /* ================= RESPONSIVE MOBILE BREAKPOINT (<= 900px) ================= */
 @media (max-width: 900px) {
   /* Full dynamic viewport height so iOS Safari bar never hides bottom trade dock */

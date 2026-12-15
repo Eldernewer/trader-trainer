@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Radio } from 'lucide-react';
 import { MacroAssetId, MacroSnapshot, getAllMacroSnapshots } from '../data/macroMarkets';
 import { NewsFlashItem, buildLiveNewsFeed } from '../data/newsWire';
+import { useI18n } from '../i18n/I18nContext';
 import { MacroModalViewId } from './MacroMonitorWidget';
 
 interface MobileMacroNewsBannersProps {
@@ -30,6 +31,7 @@ export const MobileMacroNewsBanners: React.FC<MobileMacroNewsBannersProps> = ({
   currentClock,
   onInspectView,
 }) => {
+  const { tr } = useI18n();
   const clockBucket = Math.floor(currentClock / 1800) * 1800 || currentClock;
 
   const snapshots: MacroSnapshot[] = useMemo(
@@ -137,11 +139,13 @@ export const MobileMacroNewsBanners: React.FC<MobileMacroNewsBannersProps> = ({
         <span className="mobile-news-badge">
           <span className="live-pulse-dot" />
           <Radio size={10} />
-          <span>快讯</span>
+          <span>{tr('快讯', 'WIRE')}</span>
         </span>
         <div className="mobile-news-marquee-viewport">
           {tickerItems.length === 0 ? (
-            <span className="mobile-news-empty">等待最新市场重磅消息...</span>
+            <span className="mobile-news-empty">
+              {tr('等待最新市场重磅消息...', 'Waiting for breaking headlines...')}
+            </span>
           ) : (
             <div
               className="mobile-news-marquee-track"

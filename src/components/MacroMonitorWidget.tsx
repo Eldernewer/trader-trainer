@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellOff, ExternalLink, Globe, Radio } from 'lucide-react';
 import { MacroAssetId, MacroSnapshot, getAllMacroSnapshots } from '../data/macroMarkets';
 import { NewsFlashItem, buildLiveNewsFeed } from '../data/newsWire';
+import { useI18n } from '../i18n/I18nContext';
 
 export type MacroModalViewId = MacroAssetId | 'NEWS';
 
@@ -55,6 +56,7 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
   onToggleNewsPopup,
   onInspectView,
 }) => {
+  const { tr } = useI18n();
   // Calm 30-minute cadence so NASDAQ / S&P 500 stay visually steady
   const clockBucket = Math.floor(currentClock / 1800) * 1800 || currentClock;
 
@@ -119,15 +121,15 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
       <div className="macro-widget-header">
         <div className="macro-widget-title">
           <Globe size={13} />
-          <span>宏观与美股环境</span>
+          <span>{tr('宏观与美股环境', 'Macro & US Equities')}</span>
         </div>
         <button
           type="button"
           className="macro-expand-btn"
           onClick={() => onInspectView('NASDAQ')}
-          title="打开宏观与美股图表"
+          title={tr('打开宏观与美股图表', 'Open macro charts')}
         >
-          <span>看图表</span>
+          <span>{tr('看图表', 'Charts')}</span>
           <ExternalLink size={11} />
         </button>
       </div>
@@ -202,31 +204,37 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
           <div className="live-news-title">
             <span className="live-pulse-dot" />
             <Radio size={12} />
-            <span>突发快讯流</span>
+            <span>{tr('突发快讯流', 'Breaking Wire')}</span>
           </div>
           <div className="live-news-header-actions">
             <button
               type="button"
               className={`news-popup-toggle ${newsPopupEnabled ? 'on' : ''}`}
               onClick={onToggleNewsPopup}
-              title={newsPopupEnabled ? '已开启快讯逐条弹出提示（点击静音）' : '已静音弹窗（点击开启）'}
+              title={
+                newsPopupEnabled
+                  ? tr('已开启快讯逐条弹出提示（点击静音）', 'Popups enabled (click to mute)')
+                  : tr('已静音弹窗（点击开启）', 'Popups muted (click to enable)')
+              }
             >
               {newsPopupEnabled ? <Bell size={11} /> : <BellOff size={11} />}
-              <span>{newsPopupEnabled ? '弹窗开' : '静音'}</span>
+              <span>{newsPopupEnabled ? tr('弹窗开', 'Alerts On') : tr('静音', 'Muted')}</span>
             </button>
             <button
               type="button"
               className="macro-expand-btn"
               onClick={() => onInspectView('NEWS')}
             >
-              全部 ({newsItems.length})
+              {tr('全部', 'All')} ({newsItems.length})
             </button>
           </div>
         </div>
 
         <div className="live-news-scroll" onClick={() => onInspectView('NEWS')}>
           {newsItems.length === 0 ? (
-            <div className="news-empty-line">等待最新市场重磅消息...</div>
+            <div className="news-empty-line">
+              {tr('等待最新市场重磅消息...', 'Waiting for breaking headlines...')}
+            </div>
           ) : (
             newsItems.slice(0, 3).map((nw, idx) => (
               <div

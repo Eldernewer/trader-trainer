@@ -19,6 +19,7 @@ import {
 } from '../data/macroMarkets';
 import { buildLiveNewsFeed } from '../data/newsWire';
 import { formatUTC } from '../utils/format';
+import { useI18n } from '../i18n/I18nContext';
 import { MacroModalViewId } from './MacroMonitorWidget';
 
 interface MacroInspectorModalProps {
@@ -40,6 +41,7 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
   currentClock,
   onClose,
 }) => {
+  const { tr } = useI18n();
   const [activeView, setActiveView] = useState<MacroModalViewId>(initialView);
   const [lookbackDays, setLookbackDays] = useState<number>(180);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
@@ -210,11 +212,14 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
           <div className="settlement-title">
             <Globe size={20} />
             <div>
-              <h2>宏观与美股环境</h2>
-              <span>当前终端时钟：{formatUTC(currentClock)}</span>
+              <h2>{tr('宏观与美股环境', 'Macro & US Equities')}</h2>
+              <span>
+                {tr('当前终端时钟：', 'Simulation Clock: ')}
+                {formatUTC(currentClock)}
+              </span>
             </div>
           </div>
-          <button className="icon-close-btn" onClick={onClose} title="关闭窗口">
+          <button className="icon-close-btn" onClick={onClose} title={tr('关闭窗口', 'Close')}>
             <X size={18} />
           </button>
         </div>
@@ -233,7 +238,7 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
                 <small
                   className={
                     snap.isRate
-                      ? 'text-warn'
+                      ? 'text-muted'
                       : snap.changePct >= 0
                         ? 'text-up'
                         : 'text-down'
@@ -257,17 +262,21 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
                 <Radio size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
                 LIVE WIRE
               </span>
-              <small className="text-up">实时滚动</small>
+              <small className="text-up">{tr('实时滚动', 'LIVE')}</small>
             </div>
-            <strong>{fullNews.length} 条</strong>
-            <div className="macro-tab-name">突发大事件快讯流</div>
+            <strong>
+              {fullNews.length} {tr('条', 'items')}
+            </strong>
+            <div className="macro-tab-name">{tr('突发大事件快讯流', 'Breaking News Wire')}</div>
           </button>
         </div>
 
         {activeView === 'NEWS' ? (
           <div className="full-news-wire-panel">
             {fullNews.length === 0 ? (
-              <div className="table-empty">暂无近期突发大事件快讯</div>
+              <div className="table-empty">
+                {tr('暂无近期突发大事件快讯', 'No recent breaking news items')}
+              </div>
             ) : (
               <div className="full-news-timeline">
                 {fullNews.map((nw) => (
@@ -276,7 +285,7 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
                       <span className="timeline-time">{formatUTC(nw.time)}</span>
                       <span className={`news-tag tag-${nw.tag.replace('/', '_')}`}>{nw.tag}</span>
                       <strong className="timeline-headline">{nw.title}</strong>
-                      {nw.urgent && <span className="urgent-pill">重磅</span>}
+                      {nw.urgent && <span className="urgent-pill">{tr('重磅', 'URGENT')}</span>}
                     </div>
                     <p>{nw.text}</p>
                   </div>
@@ -289,16 +298,20 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
             <div className="macro-chart-toolbar">
               <div className="macro-period-stats">
                 <span>
-                  <b>{meta.name}</b> ({activeAsset === 'FED' ? '利率阶梯图' : '日线 K 线 + EMA20'})
+                  <b>{meta.name}</b> (
+                  {activeAsset === 'FED'
+                    ? tr('利率阶梯图', 'Step Rate Chart')
+                    : tr('日线 K 线 + EMA20', 'Daily Candles + EMA20')}
+                  )
                 </span>
                 <span>
-                  区间最高: <b>{periodSummary.high}</b>
+                  {tr('区间最高:', 'High:')} <b>{periodSummary.high}</b>
                 </span>
                 <span>
-                  区间最低: <b>{periodSummary.low}</b>
+                  {tr('区间最低:', 'Low:')} <b>{periodSummary.low}</b>
                 </span>
                 <span>
-                  区间变动:{' '}
+                  {tr('区间变动:', 'Change:')}{' '}
                   <b className={periodSummary.isUp ? 'text-up' : 'text-down'}>
                     {periodSummary.changeText}
                   </b>
@@ -326,16 +339,16 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
             {activeAsset === 'FED' && (
               <div className="fomc-history-box">
                 <div className="curve-header">
-                  <span>FOMC 利率决议历史记录</span>
+                  <span>{tr('FOMC 利率决议历史记录', 'FOMC Rate Decisions History')}</span>
                 </div>
                 <div className="fomc-table-scroll">
                   <table className="terminal-table">
                     <thead>
                       <tr>
-                        <th>决议时间 (UTC)</th>
-                        <th>目标利率区间</th>
-                        <th>调整幅度</th>
-                        <th>政策背景</th>
+                        <th>{tr('决议时间 (UTC)', 'Date (UTC)')}</th>
+                        <th>{tr('目标利率区间', 'Target Range')}</th>
+                        <th>{tr('调整幅度', 'Change')}</th>
+                        <th>{tr('政策背景', 'Context')}</th>
                       </tr>
                     </thead>
                     <tbody>

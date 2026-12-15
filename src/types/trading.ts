@@ -194,8 +194,11 @@ export interface ReplaySession {
 export interface ScenarioPreset {
   id: string;
   title: string;
+  titleEn?: string;
   tag: string;
+  tagEn?: string;
   startDate: string; // YYYY-MM-DD
   endDate: string;   // YYYY-MM-DD
   summary: string;
+  summaryEn?: string;
 }

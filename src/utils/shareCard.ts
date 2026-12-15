@@ -12,18 +12,34 @@ export interface ShareCardInput {
   username?: string;
   rank?: number;
   totalRanked?: number;
+  lang?: 'zh' | 'en';
 }
 
 export function buildShareCopy(input: ShareCardInput): string {
-  const { session, stats, sessionTitle, rank, totalRanked } = input;
+  const { session, stats, sessionTitle, rank, totalRanked, lang = 'zh' } = input;
   const durationDays = Math.max(
     1,
     Math.round((session.endTime - session.startTime) / 86400)
   );
-  const modeTag = session.scenarioId ? '历史极端战役' : `随机行情 ${durationDays} 天`;
   const payoffText = Number.isFinite(stats.payoffRatio)
     ? `${stats.payoffRatio.toFixed(2)}:1`
     : '∞';
+
+  if (lang === 'en') {
+    const modeTag = session.scenarioId ? 'Historic Campaign' : `${durationDays}D Random Replay`;
+    const rankSegment =
+      rank && totalRanked ? ` · Global Rank #${rank}/${totalRanked}` : '';
+    return [
+      `Just finished a BTCUSDT perpetual replay session on ${PRODUCT_NAME} — "${sessionTitle}" (${modeTag})${rankSegment}`,
+      `Return ${formatPct(stats.returnPct)} (${formatUSDT(stats.netPnl, true)} USDT) | Max DD -${stats.maxDrawdownPct.toFixed(2)}% | Win Rate ${stats.winRatePct.toFixed(1)}% | Payoff ${payoffText}`,
+      ``,
+      `${PRODUCT_NAME} — Zero-lookahead historical market replay & trading discipline terminal`,
+      `Try free: ${PRODUCT_URL}`,
+      `#TraderTrainer #BTC #CryptoTrading`,
+    ].join('\n');
+  }
+
+  const modeTag = session.scenarioId ? '历史极端战役' : `随机行情 ${durationDays} 天`;
   const rankSegment =
     rank && totalRanked ? ` · 全网收益排名 #${rank}/${totalRanked}` : '';
 
@@ -126,7 +142,8 @@ export async function generateShareCardBlob(input: ShareCardInput): Promise<Blob
     }
   }
 
-  const { session, stats, sessionTitle, username, rank, totalRanked } = input;
+  const { session, stats, sessionTitle, username, rank, totalRanked, lang = 'zh' } = input;
+  const isEn = lang === 'en';
   const W = 1200;
   const H = 675;
 
@@ -231,7 +248,7 @@ export async function generateShareCardBlob(input: ShareCardInput): Promise<Blob
   const heroTop = 152;
   ctx.fillStyle = '#7F8896';
   ctx.font = `600 12px ${fontMono}`;
-  ctx.fillText('TOTAL RETURN / 收益率', 56, heroTop + 12);
+  ctx.fillText(isEn ? 'TOTAL RETURN' : 'TOTAL RETURN / 收益率', 56, heroTop + 12);
 
   // Rank pill beside eyebrow if ranked
   if (rank && totalRanked) {
@@ -397,27 +414,33 @@ export async function generateShareCardBlob(input: ShareCardInput): Promise<Blob
 
   const kpiCards = [
     {
-      label: 'MAX DRAWDOWN / 最大回撤',
+      label: isEn ? 'MAX DRAWDOWN' : 'MAX DRAWDOWN / 最大回撤',
       value: `-${stats.maxDrawdownPct.toFixed(2)}%`,
-      sub: '风控稳定性核心指标',
+      sub: isEn ? 'Risk discipline metric' : '风控稳定性核心指标',
       color: '#FF4D5E',
     },
     {
-      label: 'WIN RATE / 平仓胜率',
+      label: isEn ? 'WIN RATE' : 'WIN RATE / 平仓胜率',
       value: `${stats.winRatePct.toFixed(1)}%`,
-      sub: `${stats.winCount} 胜 / ${stats.lossCount} 负 (${stats.closedTradeCount} 笔)`,
+      sub: isEn
+        ? `${stats.winCount}W / ${stats.lossCount}L (${stats.closedTradeCount} closed)`
+        : `${stats.winCount} 胜 / ${stats.lossCount} 负 (${stats.closedTradeCount} 笔)`,
       color: '#F2F4F7',
     },
     {
-      label: 'PAYOFF RATIO / 盈亏比',
+      label: isEn ? 'PAYOFF RATIO' : 'PAYOFF RATIO / 盈亏比',
       value: payoffLabel,
-      sub: `均盈 ${formatUSDT(stats.avgWin)} / 均亏 ${formatUSDT(stats.avgLoss)}`,
+      sub: isEn
+        ? `Avg W ${formatUSDT(stats.avgWin)} / Avg L ${formatUSDT(stats.avgLoss)}`
+        : `均盈 ${formatUSDT(stats.avgWin)} / 均亏 ${formatUSDT(stats.avgLoss)}`,
       color: '#F2F4F7',
     },
     {
-      label: 'EXECUTIONS / 成交与磨损',
-      value: `${stats.totalExecutions} 笔`,
-      sub: `累计手续费 ${formatUSDT(stats.totalFees)} USDT`,
+      label: isEn ? 'EXECUTIONS & FEES' : 'EXECUTIONS / 成交与磨损',
+      value: isEn ? `${stats.totalExecutions} trades` : `${stats.totalExecutions} 笔`,
+      sub: isEn
+        ? `Total Fees ${formatUSDT(stats.totalFees)} USDT`
+        : `累计手续费 ${formatUSDT(stats.totalFees)} USDT`,
       color: '#F2F4F7',
     },
   ];

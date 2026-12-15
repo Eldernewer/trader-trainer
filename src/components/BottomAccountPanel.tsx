@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Bell, Crosshair, Edit3, Lock, Tag, Trash2 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import {
   MAKER_FEE_RATE,
   computeUnrealizedPnl,
@@ -51,6 +52,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
   onRemoveDrawing,
   onToggleAlertArm,
 }) => {
+  const { lang, tr } = useI18n();
   const [activeTab, setActiveTab] = useState<BottomTab>('POSITION');
 
   // TP/SL trigger modal state
@@ -131,7 +133,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
     const p = parseFloat(limitClosePriceStr);
     const sz = parseFloat(limitCloseSizeStr);
     if (!(p > 0) || !(sz > 0)) {
-      setLimitCloseError('请输入有效的平仓价格与平仓数量');
+      setLimitCloseError(tr('请输入有效的平仓价格与平仓数量', 'Enter valid close price and size'));
       return;
     }
     const err = onPlaceLimitClose(p, sz);
@@ -162,39 +164,39 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
             className={activeTab === 'POSITION' ? 'active' : ''}
             onClick={() => setActiveTab('POSITION')}
           >
-            当前持仓 ({pos ? 1 : 0})
+            {tr('当前持仓', 'Positions')} ({pos ? 1 : 0})
           </button>
           <button
             className={activeTab === 'ORDERS' ? 'active' : ''}
             onClick={() => setActiveTab('ORDERS')}
           >
-            当前委托 ({session.openOrders.length})
+            {tr('当前委托', 'Open Orders')} ({session.openOrders.length})
           </button>
           <button
             className={activeTab === 'HISTORY' ? 'active' : ''}
             onClick={() => setActiveTab('HISTORY')}
           >
-            历史成交 ({session.trades.length})
+            {tr('历史成交', 'Trade History')} ({session.trades.length})
           </button>
           <button
             className={activeTab === 'DRAWINGS' ? 'active' : ''}
             onClick={() => setActiveTab('DRAWINGS')}
           >
-            画线与预警 ({session.drawings.length})
+            {tr('画线与预警', 'Drawings')} ({session.drawings.length})
           </button>
           {session.calendarEnabled && (
             <button
               className={activeTab === 'CALENDAR' ? 'active' : ''}
               onClick={() => setActiveTab('CALENDAR')}
             >
-              财经日历 ({macroEvents.length})
+              {tr('财经日历', 'Calendar')} ({macroEvents.length})
             </button>
           )}
         </div>
 
         {activeTab === 'ORDERS' && session.openOrders.length > 0 && (
           <button className="cancel-all-btn" onClick={onCancelAllOrders}>
-            全部撤单
+            {tr('全部撤单', 'Cancel All')}
           </button>
         )}
       </div>
@@ -204,20 +206,22 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
         {activeTab === 'POSITION' && (
           <>
             {!pos ? (
-              <div className="table-empty">当前空仓，等待图表信号开仓</div>
+              <div className="table-empty">
+                {tr('当前空仓，等待图表信号开仓', 'No active position — waiting for setup')}
+              </div>
             ) : (
               <table className="terminal-table">
                 <thead>
                   <tr>
-                    <th>合约 / 方向</th>
-                    <th>持仓数量</th>
-                    <th>开仓均价</th>
-                    <th>当前标记价</th>
-                    <th>强平参考价</th>
-                    <th>保证金 (模式)</th>
-                    <th>未实现盈亏 (ROE)</th>
-                    <th>触发止盈 / 止损</th>
-                    <th>平仓操作 (限价 / 市价)</th>
+                    <th>{tr('合约 / 方向', 'Contract / Side')}</th>
+                    <th>{tr('持仓数量', 'Size')}</th>
+                    <th>{tr('开仓均价', 'Entry Price')}</th>
+                    <th>{tr('当前标记价', 'Mark Price')}</th>
+                    <th>{tr('强平参考价', 'Liq. Price')}</th>
+                    <th>{tr('保证金 (模式)', 'Margin (Mode)')}</th>
+                    <th>{tr('未实现盈亏 (ROE)', 'Unrealized PnL (ROE)')}</th>
+                    <th>{tr('触发止盈 / 止损', 'TP / SL')}</th>
+                    <th>{tr('平仓操作 (限价 / 市价)', 'Close (Limit / Market)')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -226,7 +230,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                       <span
                         className={`side-pill ${pos.side === 'LONG' ? 'pill-long' : 'pill-short'}`}
                       >
-                        {pos.side === 'LONG' ? '多' : '空'} {pos.leverage}x
+                        {pos.side === 'LONG' ? tr('多', 'LONG') : tr('空', 'SHORT')} {pos.leverage}x
                       </span>{' '}
                       <b>BTCUSDT</b>
                     </td>
@@ -235,19 +239,23 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                       {pendingCloseSize > 0 && (
                         <small className="pending-close-hint">
                           {' '}
-                          (已挂平仓 {pendingCloseSize})
+                          ({tr('已挂平仓', 'Pending close')} {pendingCloseSize})
                         </small>
                       )}
                     </td>
                     <td>{formatPrice(pos.entryPrice)}</td>
                     <td>{formatPrice(markPrice)}</td>
                     <td className="text-warn">
-                      {pos.liquidationPrice > 0 ? formatPrice(pos.liquidationPrice) : '无强平'}
+                      {pos.liquidationPrice > 0
+                        ? formatPrice(pos.liquidationPrice)
+                        : tr('无强平', 'None')}
                     </td>
                     <td>
                       {formatUSDT(pos.margin)} USDT{' '}
                       <span className="mode-sub-badge">
-                        {pos.marginMode === 'CROSS' ? '全仓' : '逐仓'}
+                        {pos.marginMode === 'CROSS'
+                          ? tr('全仓', 'Cross')
+                          : tr('逐仓', 'Isolated')}
                       </span>
                     </td>
                     <td className={unrealizedPnl >= 0 ? 'text-up' : 'text-down'}>
@@ -265,20 +273,22 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                       </span>
                       <button
                         className="table-inline-btn"
-                        title="修改触发式止盈止损"
+                        title={tr('修改触发式止盈止损', 'Edit TP / SL')}
                         onClick={openEditModal}
                       >
-                        <Edit3 size={12} /> 修改
+                        <Edit3 size={12} /> {tr('修改', 'Edit')}
                       </button>
                     </td>
                     <td>
                       <div className="close-btn-group">
                         <button className="limit-close-btn" onClick={openLimitCloseModal}>
-                          <Tag size={11} /> 限价平仓
+                          <Tag size={11} /> {tr('限价平仓', 'Limit Close')}
                         </button>
-                        <button onClick={() => onClosePositionPct(50)}>市价平50%</button>
+                        <button onClick={() => onClosePositionPct(50)}>
+                          {tr('市价平50%', 'Mkt 50%')}
+                        </button>
                         <button className="danger" onClick={() => onClosePositionPct(100)}>
-                          市价全平
+                          {tr('市价全平', 'Mkt 100%')}
                         </button>
                       </div>
                     </td>
@@ -293,18 +303,20 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
         {activeTab === 'ORDERS' && (
           <>
             {session.openOrders.length === 0 ? (
-              <div className="table-empty">当前没有未成交的限价委托</div>
+              <div className="table-empty">
+                {tr('当前没有未成交的限价委托', 'No open limit orders')}
+              </div>
             ) : (
               <table className="terminal-table">
                 <thead>
                   <tr>
-                    <th>挂单时间</th>
-                    <th>委托类型 / 方向</th>
-                    <th>委托价格</th>
-                    <th>数量 (BTC)</th>
-                    <th>冻结保证金</th>
-                    <th>预设止盈 / 止损</th>
-                    <th>操作</th>
+                    <th>{tr('挂单时间', 'Time')}</th>
+                    <th>{tr('委托类型 / 方向', 'Type / Side')}</th>
+                    <th>{tr('委托价格', 'Price')}</th>
+                    <th>{tr('数量 (BTC)', 'Size (BTC)')}</th>
+                    <th>{tr('冻结保证金', 'Reserved Margin')}</th>
+                    <th>{tr('预设止盈 / 止损', 'Preset TP / SL')}</th>
+                    <th>{tr('操作', 'Action')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -316,10 +328,18 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                           className={`side-pill ${o.side === 'LONG' ? 'pill-long' : 'pill-short'}`}
                         >
                           {o.reduceOnly
-                            ? `限价平${o.side === 'SHORT' ? '多' : '空'}`
-                            : `限价${o.side === 'LONG' ? '买多' : '卖空'} ${o.leverage}x`}
+                            ? o.side === 'SHORT'
+                              ? tr('限价平多', 'Limit Close Long')
+                              : tr('限价平空', 'Limit Close Short')
+                            : `${
+                                o.side === 'LONG' ? tr('限价买多', 'Limit Long') : tr('限价卖空', 'Limit Short')
+                              } ${o.leverage}x`}
                         </span>
-                        {o.reduceOnly && <span className="reduce-tag">只减仓 · Maker 0.02%</span>}
+                        {o.reduceOnly && (
+                          <span className="reduce-tag">
+                            {tr('只减仓 · Maker 0.02%', 'Reduce-Only · Maker 0.02%')}
+                          </span>
+                        )}
                       </td>
                       <td>{formatPrice(o.price)}</td>
                       <td>{o.size} BTC</td>
@@ -344,7 +364,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                           className="table-inline-btn danger"
                           onClick={() => onCancelOrder(o.id)}
                         >
-                          撤单
+                          {tr('撤单', 'Cancel')}
                         </button>
                       </td>
                     </tr>
@@ -359,19 +379,21 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
         {activeTab === 'HISTORY' && (
           <>
             {session.trades.length === 0 ? (
-              <div className="table-empty">暂无历史成交明细</div>
+              <div className="table-empty">
+                {tr('暂无历史成交明细', 'No executed trades yet')}
+              </div>
             ) : (
               <table className="terminal-table">
                 <thead>
                   <tr>
-                    <th>成交时间 (UTC)</th>
-                    <th>动作</th>
-                    <th>成交均价</th>
-                    <th>成交数量</th>
-                    <th>手续费</th>
-                    <th>已实现净盈亏</th>
-                    <th>账户余额</th>
-                    <th>图表复盘</th>
+                    <th>{tr('成交时间 (UTC)', 'Time (UTC)')}</th>
+                    <th>{tr('动作', 'Action')}</th>
+                    <th>{tr('成交均价', 'Fill Price')}</th>
+                    <th>{tr('成交数量', 'Size')}</th>
+                    <th>{tr('手续费', 'Fee')}</th>
+                    <th>{tr('已实现净盈亏', 'Realized PnL')}</th>
+                    <th>{tr('账户余额', 'Balance')}</th>
+                    <th>{tr('图表复盘', 'Chart')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -386,7 +408,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                               isLongSide === 'LONG' ? 'pill-long' : 'pill-short'
                             }`}
                           >
-                            {tradeActionLabel(t.action, t.side)}
+                            {tradeActionLabel(t.action, t.side, lang)}
                           </span>
                         </td>
                         <td>{formatPrice(t.price)}</td>
@@ -409,7 +431,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                             className="table-inline-btn"
                             onClick={() => onFocusTradeTime(t.time)}
                           >
-                            <Crosshair size={12} /> 定位K线
+                            <Crosshair size={12} /> {tr('定位K线', 'Locate')}
                           </button>
                         </td>
                       </tr>
@@ -426,16 +448,19 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
           <>
             {session.drawings.length === 0 ? (
               <div className="table-empty">
-                当前未添加画线（可使用顶栏「水平支撑线 / 价格预警线 / 趋势线」工具在图上标注）
+                {tr(
+                  '当前未添加画线（可使用顶栏「水平支撑线 / 价格预警线 / 趋势线」工具在图上标注）',
+                  'No drawings yet — use S/R Line, Alert Line, or Trendline tools from the toolbar'
+                )}
               </div>
             ) : (
               <table className="terminal-table">
                 <thead>
                   <tr>
-                    <th>类型</th>
-                    <th>关键价格点位</th>
-                    <th>预警状态</th>
-                    <th>操作</th>
+                    <th>{tr('类型', 'Type')}</th>
+                    <th>{tr('关键价格点位', 'Levels')}</th>
+                    <th>{tr('预警状态', 'Alert')}</th>
+                    <th>{tr('操作', 'Action')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -444,9 +469,9 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                       <td>
                         {d.type === 'hline'
                           ? d.isAlert
-                            ? '价格预警线'
-                            : '水平支撑 / 阻力线'
-                          : '跨周期趋势线'}
+                            ? tr('价格预警线', 'Price Alert')
+                            : tr('水平支撑 / 阻力线', 'S/R Line')
+                          : tr('跨周期趋势线', 'Trendline')}
                       </td>
                       <td>
                         {d.type === 'hline'
@@ -464,9 +489,9 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                             <Bell size={11} />{' '}
                             {d.isAlert
                               ? d.alertTriggered
-                                ? '已触发 (点击重新激活)'
-                                : '监控中 (触及暂停)'
-                              : '设为价格预警'}
+                                ? tr('已触发 (点击重新激活)', 'Triggered (Re-arm)')
+                                : tr('监控中 (触及暂停)', 'Armed (Auto-Pause)')
+                              : tr('设为价格预警', 'Set as Alert')}
                           </button>
                         ) : (
                           '--'
@@ -477,7 +502,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                           className="table-inline-btn danger"
                           onClick={() => onRemoveDrawing(d.id)}
                         >
-                          <Trash2 size={12} /> 删除
+                          <Trash2 size={12} /> {tr('删除', 'Delete')}
                         </button>
                       </td>
                     </tr>
@@ -492,17 +517,22 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
         {activeTab === 'CALENDAR' && session.calendarEnabled && (
           <>
             {macroEvents.length === 0 ? (
-              <div className="table-empty">所选历史区间附近无重点收录的美国高星级宏观事件</div>
+              <div className="table-empty">
+                {tr(
+                  '所选历史区间附近无重点收录的美国高星级宏观事件',
+                  'No major US macro releases scheduled in this window'
+                )}
+              </div>
             ) : (
               <table className="terminal-table">
                 <thead>
                   <tr>
-                    <th>公布时间 (UTC)</th>
-                    <th>重要性</th>
-                    <th>宏观事件</th>
-                    <th>前值</th>
-                    <th>市场预期</th>
-                    <th>实际公布值</th>
+                    <th>{tr('公布时间 (UTC)', 'Release (UTC)')}</th>
+                    <th>{tr('重要性', 'Impact')}</th>
+                    <th>{tr('宏观事件', 'Event')}</th>
+                    <th>{tr('前值', 'Previous')}</th>
+                    <th>{tr('市场预期', 'Forecast')}</th>
+                    <th>{tr('实际公布值', 'Actual')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -522,7 +552,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                             <strong className="macro-actual-badge">{ev.actual}</strong>
                           ) : (
                             <span className="macro-locked-badge">
-                              <Lock size={11} /> 未到公布时刻
+                              <Lock size={11} /> {tr('未到公布时刻', 'Pending')}
                             </span>
                           )}
                         </td>
@@ -541,15 +571,19 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
         <div className="modal-backdrop" onClick={() => setEditingTpSl(false)}>
           <div className="mini-modal" onClick={(e) => e.stopPropagation()}>
             <h3>
-              设置触发式止盈止损 ({pos.side === 'LONG' ? '多仓' : '空仓'} @{' '}
+              {tr('设置触发式止盈止损', 'Edit Position TP / SL')} (
+              {pos.side === 'LONG' ? tr('多仓', 'Long') : tr('空仓', 'Short')} @{' '}
               {formatPrice(pos.entryPrice)})
             </h3>
             <p className="mini-modal-sub">
-              当前标记价格：{formatPrice(markPrice)} USDT（留空表示取消，触发后按市价平全仓）
+              {tr(
+                `当前标记价格：${formatPrice(markPrice)} USDT（留空表示取消，触发后按市价平全仓）`,
+                `Mark price: ${formatPrice(markPrice)} USDT (leave blank to clear; triggers full market close)`
+              )}
             </p>
             <form noValidate onSubmit={handleSaveTpSl}>
               <div className="mini-field">
-                <label>止盈触发价 (TP)</label>
+                <label>{tr('止盈触发价 (TP)', 'Take Profit (TP)')}</label>
                 <input
                   type="number"
                   step="any"
@@ -557,13 +591,13 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                   onChange={(e) => setTpInput(e.target.value)}
                   placeholder={
                     pos.side === 'LONG'
-                      ? `需高于 ${formatPrice(markPrice)}`
-                      : `需低于 ${formatPrice(markPrice)}`
+                      ? tr(`需高于 ${formatPrice(markPrice)}`, `Above ${formatPrice(markPrice)}`)
+                      : tr(`需低于 ${formatPrice(markPrice)}`, `Below ${formatPrice(markPrice)}`)
                   }
                 />
               </div>
               <div className="mini-field">
-                <label>止损触发价 (SL)</label>
+                <label>{tr('止损触发价 (SL)', 'Stop Loss (SL)')}</label>
                 <input
                   type="number"
                   step="any"
@@ -571,18 +605,18 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                   onChange={(e) => setSlInput(e.target.value)}
                   placeholder={
                     pos.side === 'LONG'
-                      ? `需低于 ${formatPrice(markPrice)}`
-                      : `需高于 ${formatPrice(markPrice)}`
+                      ? tr(`需低于 ${formatPrice(markPrice)}`, `Below ${formatPrice(markPrice)}`)
+                      : tr(`需高于 ${formatPrice(markPrice)}`, `Above ${formatPrice(markPrice)}`)
                   }
                 />
               </div>
               {editError && <div className="order-error-msg">{editError}</div>}
               <div className="mini-modal-actions">
                 <button type="button" onClick={() => setEditingTpSl(false)}>
-                  取消
+                  {tr('取消', 'Cancel')}
                 </button>
                 <button type="submit" className="primary">
-                  确认保存
+                  {tr('确认保存', 'Save')}
                 </button>
               </div>
             </form>
@@ -595,20 +629,25 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
         <div className="modal-backdrop" onClick={() => setLimitCloseOpen(false)}>
           <div className="mini-modal limit-close-modal" onClick={(e) => e.stopPropagation()}>
             <h3>
-              挂限价平仓单 ({pos.side === 'LONG' ? '卖出平多' : '买入平空'} · Maker 0.02%)
+              {tr('挂限价平仓单', 'Place Limit Close Order')} (
+              {pos.side === 'LONG'
+                ? tr('卖出平多', 'Sell Close Long')
+                : tr('买入平空', 'Buy Close Short')}{' '}
+              · Maker 0.02%)
             </h3>
             <p className="mini-modal-sub">
-              开仓均价 <b>{formatPrice(pos.entryPrice)}</b> · 当前市价 <b>{formatPrice(markPrice)}</b> ·
-              剩余可挂 <b>{maxClosableSize} BTC</b>
+              {tr('开仓均价', 'Entry')} <b>{formatPrice(pos.entryPrice)}</b> ·{' '}
+              {tr('当前市价', 'Mark')} <b>{formatPrice(markPrice)}</b> ·{' '}
+              {tr('剩余可挂', 'Remaining')} <b>{maxClosableSize} BTC</b>
             </p>
 
             <form noValidate onSubmit={handleSubmitLimitClose}>
               <div className="mini-field">
                 <div className="field-top">
-                  <label>限价平仓价格 (USDT)</label>
+                  <label>{tr('限价平仓价格 (USDT)', 'Close Price (USDT)')}</label>
                   <div className="quick-price-chips">
                     <button type="button" onClick={() => setLimitClosePriceStr(markPrice.toFixed(1))}>
-                      当前价
+                      {tr('当前价', 'Mark')}
                     </button>
                     {pos.side === 'LONG' ? (
                       <>
@@ -645,12 +684,17 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                     setLimitClosePriceStr(e.target.value);
                     setLimitCloseError(null);
                   }}
-                  placeholder="输入目标平仓价格"
+                  placeholder={tr('输入目标平仓价格', 'Enter target close price')}
                 />
               </div>
 
               <div className="mini-field">
-                <label>平仓数量 (BTC) — 支持分批挂多笔不同价位平仓单</label>
+                <label>
+                  {tr(
+                    '平仓数量 (BTC) — 支持分批挂多笔不同价位平仓单',
+                    'Close Size (BTC) — supports staggered limit close orders'
+                  )}
+                </label>
                 <input
                   type="number"
                   step="any"
@@ -661,7 +705,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                     setLimitClosePct(null);
                     setLimitCloseError(null);
                   }}
-                  placeholder="输入平仓 BTC 数量"
+                  placeholder={tr('输入平仓 BTC 数量', 'Enter BTC size')}
                 />
                 <div className="pct-slider-btns">
                   {[25, 50, 75, 100].map((pct) => (
@@ -680,7 +724,10 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
               {limitClosePreview && (
                 <div className="limit-close-preview">
                   <span>
-                    预估成交净盈亏 (已扣 Maker 手续费 {formatUSDT(limitClosePreview.fee)}):
+                    {tr(
+                      `预估成交净盈亏 (已扣 Maker 手续费 ${formatUSDT(limitClosePreview.fee)}):`,
+                      `Est. Net PnL (after ${formatUSDT(limitClosePreview.fee)} Maker fee):`
+                    )}
                   </span>
                   <strong className={limitClosePreview.net >= 0 ? 'text-up' : 'text-down'}>
                     {formatUSDT(limitClosePreview.net, true)} USDT
@@ -692,10 +739,10 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
 
               <div className="mini-modal-actions">
                 <button type="button" onClick={() => setLimitCloseOpen(false)}>
-                  取消
+                  {tr('取消', 'Cancel')}
                 </button>
                 <button type="submit" className="primary">
-                  提交限价平仓挂单
+                  {tr('提交限价平仓挂单', 'Place Limit Close')}
                 </button>
               </div>
             </form>

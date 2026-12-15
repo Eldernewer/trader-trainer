@@ -8,6 +8,7 @@ import {
   fetchLeaderboard,
 } from '../data/leaderboardService';
 import { SCENARIO_PRESETS } from '../data/scenarios';
+import { useI18n } from '../i18n/I18nContext';
 import { formatPct, formatShortUTC } from '../utils/format';
 
 interface LeaderboardModalProps {
@@ -19,6 +20,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   highlightSessionId,
   onClose,
 }) => {
+  const { lang, tr } = useI18n();
   const [mode, setMode] = useState<LeaderboardModeFilter>('ALL');
   const [scenarioId, setScenarioId] = useState<string>('');
   const [sortBy, setSortBy] = useState<LeaderboardSort>('return');
@@ -47,12 +49,12 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
 
   const storageLabel =
     storage === 'postgres'
-      ? '云端全网实时榜 (Neon Postgres)'
+      ? tr('云端全网实时榜 (Neon Postgres)', 'Live Global Board (Neon Postgres)')
       : storage === 'redis'
-        ? '云端全网实时榜 (Redis)'
+        ? tr('云端全网实时榜 (Redis)', 'Live Global Board (Redis)')
         : storage === 'memory'
-          ? '云端临时榜（请在 Vercel 控制台绑定 Neon 数据库持久化）'
-          : '本地预览榜（部署至 Vercel 后全网互通）';
+          ? tr('云端临时榜', 'Cloud Ephemeral Board')
+          : tr('本地预览榜', 'Local Preview Board');
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -61,10 +63,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           <div className="settlement-title">
             <Trophy size={20} />
             <div>
-              <h2>Trader Trainer 全网排行榜</h2>
+              <h2>{tr('Trader Trainer 全网排行榜', 'Trader Trainer Global Leaderboard')}</h2>
               <span>
                 <Cloud size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                {storageLabel} · 共 {totalCount} 条上榜成绩
+                {storageLabel} · {tr(`共 ${totalCount} 条上榜成绩`, `${totalCount} ranked entries`)}
               </span>
             </div>
           </div>
@@ -75,9 +77,13 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
               onClick={() => void loadBoard()}
               disabled={loading}
             >
-              <RefreshCw size={13} className={loading ? 'spin' : ''} /> 刷新
+              <RefreshCw size={13} className={loading ? 'spin' : ''} /> {tr('刷新', 'Refresh')}
             </button>
-            <button className="icon-close-btn" onClick={onClose} title="关闭排行榜">
+            <button
+              className="icon-close-btn"
+              onClick={onClose}
+              title={tr('关闭排行榜', 'Close')}
+            >
               <X size={18} />
             </button>
           </div>
@@ -91,21 +97,21 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
               className={mode === 'ALL' ? 'active' : ''}
               onClick={() => setMode('ALL')}
             >
-              全部榜单
+              {tr('全部榜单', 'All')}
             </button>
             <button
               type="button"
               className={mode === 'RANDOM' ? 'active' : ''}
               onClick={() => setMode('RANDOM')}
             >
-              随机行情榜
+              {tr('随机行情榜', 'Random')}
             </button>
             <button
               type="button"
               className={mode === 'SCENARIO' ? 'active' : ''}
               onClick={() => setMode('SCENARIO')}
             >
-              经典战役榜
+              {tr('经典战役榜', 'Campaigns')}
             </button>
 
             {mode === 'SCENARIO' && (
@@ -114,10 +120,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                 value={scenarioId}
                 onChange={(e) => setScenarioId(e.target.value)}
               >
-                <option value="">全部经典战役</option>
+                <option value="">{tr('全部经典战役', 'All Campaigns')}</option>
                 {SCENARIO_PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.title}
+                    {lang === 'en' ? p.titleEn ?? p.title : p.title}
                   </option>
                 ))}
               </select>
@@ -130,15 +136,18 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
               className={sortBy === 'return' ? 'active' : ''}
               onClick={() => setSortBy('return')}
             >
-              按收益率
+              {tr('按收益率', 'By Return')}
             </button>
             <button
               type="button"
               className={sortBy === 'calmar' ? 'active' : ''}
               onClick={() => setSortBy('calmar')}
-              title="按「收益率 / 最大回撤」排序，奖励低回撤稳健交易"
+              title={tr(
+                '按「收益率 / 最大回撤」排序，奖励低回撤稳健交易',
+                'Sorted by Return / Max Drawdown (Calmar Ratio)'
+              )}
             >
-              <ShieldCheck size={12} /> 按稳健度 (收益/回撤)
+              <ShieldCheck size={12} /> {tr('按稳健度 (收益/回撤)', 'By Calmar (Ret/DD)')}
             </button>
           </div>
         </div>
@@ -146,24 +155,29 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
         {/* Ranking Table */}
         <div className="lb-table-scroll">
           {loading ? (
-            <div className="table-empty">正在拉取最新排行榜数据...</div>
+            <div className="table-empty">
+              {tr('正在拉取最新排行榜数据...', 'Loading leaderboard...')}
+            </div>
           ) : entries.length === 0 ? (
             <div className="table-empty">
-              该分类暂无上榜成绩，完成一局训练并在结算页提交用户名即可抢占榜首！
+              {tr(
+                '该分类暂无上榜成绩，完成一局训练并在结算页提交用户名即可抢占榜首！',
+                'No entries in this category yet. Finish a session and submit your handle to claim #1!'
+              )}
             </div>
           ) : (
             <table className="terminal-table lb-table">
               <thead>
                 <tr>
-                  <th style={{ width: 56 }}>排名</th>
-                  <th>交易员</th>
-                  <th>训练场次 / 模式</th>
-                  <th>总收益率</th>
-                  <th>最大回撤</th>
-                  <th>稳健度</th>
-                  <th>胜率 (平仓数)</th>
-                  <th>盈亏比</th>
-                  <th>提交时间</th>
+                  <th style={{ width: 56 }}>{tr('排名', 'Rank')}</th>
+                  <th>{tr('交易员', 'Trader')}</th>
+                  <th>{tr('训练场次 / 模式', 'Session / Mode')}</th>
+                  <th>{tr('总收益率', 'Return')}</th>
+                  <th>{tr('最大回撤', 'Max DD')}</th>
+                  <th>{tr('稳健度', 'Calmar')}</th>
+                  <th>{tr('胜率 (平仓数)', 'Win Rate')}</th>
+                  <th>{tr('盈亏比', 'Payoff')}</th>
+                  <th>{tr('提交时间', 'Submitted')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -179,12 +193,14 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                       </td>
                       <td>
                         <strong className="lb-username">{item.username}</strong>
-                        {isMine && <span className="lb-mine-tag">本局</span>}
+                        {isMine && <span className="lb-mine-tag">{tr('本局', 'YOU')}</span>}
                       </td>
                       <td>
                         <div className="lb-session-cell">
                           <span className={`lb-mode-pill ${item.mode.toLowerCase()}`}>
-                            {item.mode === 'SCENARIO' ? '战役' : '随机'}
+                            {item.mode === 'SCENARIO'
+                              ? tr('战役', 'CAMP')
+                              : tr('随机', 'RAND')}
                           </span>
                           <span>{item.sessionLabel}</span>
                         </div>
@@ -195,7 +211,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                       <td className="text-down">-{item.maxDrawdownPct.toFixed(2)}%</td>
                       <td className="mono-cell">{item.calmarScore.toFixed(2)}</td>
                       <td>
-                        {item.winRatePct.toFixed(1)}% ({item.closedTradeCount}笔)
+                        {item.winRatePct.toFixed(1)}% (
+                        {lang === 'en' ? `${item.closedTradeCount}` : `${item.closedTradeCount}笔`})
                       </td>
                       <td>{item.payoffRatio > 0 ? `${item.payoffRatio.toFixed(2)}:1` : '--'}</td>
                       <td className="lb-time-cell">
