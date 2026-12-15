@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Award, Check, Crosshair, Edit3, RotateCcw, Trophy, Upload, X } from 'lucide-react';
+import { Award, Check, Crosshair, Download, Edit3, RotateCcw, Trophy, Upload, X } from 'lucide-react';
 import { computeSessionAnalytics } from '../engine/analytics';
 import {
   loadSavedUsername,
@@ -13,6 +13,7 @@ import {
   formatUTC,
   tradeActionLabel,
 } from '../utils/format';
+import { downloadShareBlob, generateShareCardBlob } from '../utils/shareCard';
 import { ShareResultButton } from './ShareResultButton';
 
 interface SettlementModalProps {
@@ -42,6 +43,8 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
   const [submittingLb, setSubmittingLb] = useState<boolean>(false);
   const [lbError, setLbError] = useState<string | null>(null);
   const [lbResult, setLbResult] = useState<{ rank: number; totalCount: number } | null>(null);
+  const [savingCard, setSavingCard] = useState<boolean>(false);
+  const [savedCardOk, setSavedCardOk] = useState<boolean>(false);
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,6 +57,27 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
     () => computeSessionAnalytics(session, markPrice),
     [session, markPrice]
   );
+
+  const handleSaveCardImage = async () => {
+    if (savingCard) return;
+    setSavingCard(true);
+    try {
+      const blob = await generateShareCardBlob({
+        session,
+        stats,
+        sessionTitle: nameInput.trim() || session.name,
+        username: username.trim() || undefined,
+        rank: lbResult?.rank,
+        totalRanked: lbResult?.totalCount,
+      });
+      const pctTag = `${stats.returnPct >= 0 ? 'plus' : 'minus'}${Math.abs(stats.returnPct).toFixed(1)}pct`;
+      downloadShareBlob(blob, `trader-trainer-btc-${pctTag}.png`);
+      setSavedCardOk(true);
+      setTimeout(() => setSavedCardOk(false), 2000);
+    } finally {
+      setSavingCard(false);
+    }
+  };
 
   const durationDays = Math.max(
     1,
@@ -128,6 +152,16 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
             </div>
           </div>
           <div className="settlement-header-actions">
+            <button
+              type="button"
+              className={`save-card-btn ${savedCardOk ? 'saved' : ''}`}
+              onClick={handleSaveCardImage}
+              disabled={savingCard}
+              title="保存本局战绩图到本地"
+            >
+              {savedCardOk ? <Check size={13} /> : <Download size={13} />}
+              <span>{savedCardOk ? '已保存' : '保存战绩图'}</span>
+            </button>
             <ShareResultButton
               session={session}
               stats={stats}
@@ -136,7 +170,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
               rank={lbResult?.rank}
               totalRanked={lbResult?.totalCount}
               variant="modal"
-              title="分享本局战绩"
+              title="分享战绩"
             />
             <button className="icon-close-btn" onClick={onCloseModal} title="关闭弹窗继续回看图表">
               <X size={18} />
