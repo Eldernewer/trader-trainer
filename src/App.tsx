@@ -90,6 +90,8 @@ export const App: React.FC = () => {
   const [openPopover, setOpenPopover] = useState<'TF' | 'IND' | 'AUTOPAUSE' | null>(null);
   const [showSettlement, setShowSettlement] = useState<boolean>(false);
   const [showCalendarPrompt, setShowCalendarPrompt] = useState<boolean>(false);
+  const [showStartGuide, setShowStartGuide] = useState<boolean>(false);
+  const [dontShowGuideAgain, setDontShowGuideAgain] = useState<boolean>(false);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
   const [inspectedMacroAsset, setInspectedMacroAsset] = useState<MacroModalViewId | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ time: number; seq: number } | null>(null);
@@ -97,6 +99,7 @@ export const App: React.FC = () => {
   const [newsPopupEnabled, setNewsPopupEnabled] = useState<boolean>(true);
   const [activePopupNews, setActivePopupNews] = useState<NewsFlashItem | null>(null);
   const [popupHoverPaused, setPopupHoverPaused] = useState<boolean>(false);
+  const pendingStartGuideRef = useRef<boolean>(false);
   const [rightPanelWidth, setRightPanelWidth] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem('trader_trainer_sidebar_width'));
@@ -179,7 +182,7 @@ export const App: React.FC = () => {
   // Enqueue newly arrived exogenous breaking headlines to pop out one-by-one!
   const newsClockBucket = activeSession ? Math.floor(activeSession.currentClock / 300) * 300 : 0;
   useEffect(() => {
-    if (!activeSession || warmupClock !== null || showCalendarPrompt) return;
+    if (!activeSession || warmupClock !== null || showCalendarPrompt || showStartGuide) return;
     const feed = buildLiveNewsFeed(activeSession.currentClock, 20);
 
     if (newsSeededSessionRef.current !== activeSession.id) {
@@ -212,7 +215,28 @@ export const App: React.FC = () => {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSession?.id, newsClockBucket, warmupClock, showCalendarPrompt, newsPopupEnabled]);
+  }, [activeSession?.id, newsClockBucket, warmupClock, showCalendarPrompt, showStartGuide, newsPopupEnabled]);
+
+  // Trigger onboarding guide once BOTH calendar prompt is dismissed AND warmup fly-through finishes
+  useEffect(() => {
+    if (
+      activeSession &&
+      pendingStartGuideRef.current &&
+      !showCalendarPrompt &&
+      warmupClock === null
+    ) {
+      pendingStartGuideRef.current = false;
+      let suppressed = false;
+      try {
+        suppressed = localStorage.getItem('trader_trainer_hide_start_guide') === '1';
+      } catch {
+        // ignore
+      }
+      if (!suppressed) {
+        setShowStartGuide(true);
+      }
+    }
+  }, [activeSession, showCalendarPrompt, warmupClock]);
 
   // Auto-advance staggered breaking news popup queue (pauses while hovered!)
   useEffect(() => {
@@ -356,6 +380,7 @@ export const App: React.FC = () => {
     setShowSettlement(false);
     setIsLoading(false);
     setWarmupClock(ds.flythroughStartClock);
+    pendingStartGuideRef.current = true;
     setShowCalendarPrompt(true);
   };
 
@@ -480,6 +505,21 @@ export const App: React.FC = () => {
 
       if (e.code === 'Space') {
         e.preventDefault();
+        if (showCalendarPrompt) return;
+        if (showStartGuide) {
+          if (dontShowGuideAgain) {
+            try {
+              localStorage.setItem('trader_trainer_hide_start_guide', '1');
+            } catch {
+              // ignore
+            }
+          }
+          setShowStartGuide(false);
+          if (activeSession.status !== 'COMPLETED') {
+            setIsPlaying(true);
+          }
+          return;
+        }
         if (warmupClock !== null) {
           setWarmupClock(null);
           return;
@@ -488,16 +528,18 @@ export const App: React.FC = () => {
           setIsPlaying((p) => !p);
         }
       } else if (e.code === 'ArrowRight') {
+        if (showCalendarPrompt || showStartGuide) return;
         e.preventDefault();
         handleStepNextBar();
       } else if (e.code === 'Escape') {
         setDrawingTool('CURSOR');
         setOpenPopover(null);
+        if (showStartGuide) setShowStartGuide(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeSession, warmupClock, handleStepNextBar]);
+  }, [activeSession, warmupClock, showCalendarPrompt, showStartGuide, dontShowGuideAgain, handleStepNextBar]);
 
   const handleBackToLauncher = async () => {
     setIsPlaying(false);
@@ -510,6 +552,8 @@ export const App: React.FC = () => {
     setDataset(null);
     setShowSettlement(false);
     setShowCalendarPrompt(false);
+    setShowStartGuide(false);
+    pendingStartGuideRef.current = false;
   };
 
   const handleFinishSession = async () => {
@@ -1336,6 +1380,115 @@ export const App: React.FC = () => {
               >
                 开启财经日历
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Post-Warmup Playback & Shortcut Onboarding Guide */}
+      {showStartGuide && (
+        <div
+          className="warmup-calendar-overlay"
+          onClick={() => {
+            if (dontShowGuideAgain) {
+              try {
+                localStorage.setItem('trader_trainer_hide_start_guide', '1');
+              } catch {
+                // ignore
+              }
+            }
+            setShowStartGuide(false);
+          }}
+        >
+          <div
+            className="warmup-calendar-card start-guide-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="start-guide-eyebrow">
+              <span className="signal-square" />
+              READY TO TRADE // 行情已停在起点
+            </div>
+            <h3>开始前快速了解操作方式</h3>
+
+            <div className="guide-shortcut-list">
+              <div className="guide-shortcut-row">
+                <div className="guide-kbd-group">
+                  <kbd>Space</kbd>
+                </div>
+                <div>
+                  <strong>开始 / 暂停行情推演</strong>
+                  <small>随时按空格键（或点击顶部「播放 / 暂停」）启动或定格盘面，暂停时也可从容下单分析。</small>
+                </div>
+              </div>
+
+              <div className="guide-shortcut-row">
+                <div className="guide-kbd-group">
+                  <kbd>→</kbd>
+                </div>
+                <div>
+                  <strong>单步步进下一根 K 线 · 自由调速</strong>
+                  <small>按右方向键（或点「+1 K线」）逐根推进；顶栏可随时切换 1s=5m / 15m / 1h 倍速与单/双图。</small>
+                </div>
+              </div>
+
+              <div className="guide-shortcut-row">
+                <div className="guide-kbd-group">
+                  <kbd>Del</kbd>
+                </div>
+                <div>
+                  <strong>画线与下单 · 结算可冲击排行榜</strong>
+                  <small>右侧面板支持逐仓/全仓市价与限价单；图上支撑线与趋势线可直接拖动微调或按 Delete 删除。</small>
+                </div>
+              </div>
+            </div>
+
+            <div className="start-guide-footer">
+              <label className="inline-check">
+                <input
+                  type="checkbox"
+                  checked={dontShowGuideAgain}
+                  onChange={(e) => setDontShowGuideAgain(e.target.checked)}
+                />
+                <span>下次进入不再弹出</span>
+              </label>
+
+              <div className="warmup-cal-actions">
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={() => {
+                    if (dontShowGuideAgain) {
+                      try {
+                        localStorage.setItem('trader_trainer_hide_start_guide', '1');
+                      } catch {
+                        // ignore
+                      }
+                    }
+                    setShowStartGuide(false);
+                  }}
+                >
+                  先观察盘面
+                </button>
+                <button
+                  type="button"
+                  className="primary-btn"
+                  onClick={() => {
+                    if (dontShowGuideAgain) {
+                      try {
+                        localStorage.setItem('trader_trainer_hide_start_guide', '1');
+                      } catch {
+                        // ignore
+                      }
+                    }
+                    setShowStartGuide(false);
+                    if (activeSession.status !== 'COMPLETED') {
+                      setIsPlaying(true);
+                    }
+                  }}
+                >
+                  <Play size={13} /> 立即开始行情 (Space)
+                </button>
+              </div>
             </div>
           </div>
         </div>

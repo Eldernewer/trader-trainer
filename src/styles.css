@@ -4120,3 +4120,91 @@ input {
     grid-template-columns: 1fr;
   }
 }
+
+/* ================= POST-WARMUP START GUIDE MODAL ================= */
+.start-guide-card {
+  width: 500px;
+  border-color: var(--border-strong);
+}
+
+.start-guide-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.start-guide-card h3 {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.guide-shortcut-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+  margin: 4px 0;
+}
+
+.guide-shortcut-row {
+  background: var(--bg-primary);
+  padding: 11px 13px;
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: start;
+  gap: 12px;
+}
+
+.guide-kbd-group {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.guide-kbd-group kbd {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  padding: 3px 8px;
+  min-width: 44px;
+  text-align: center;
+}
+
+.guide-shortcut-row strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  margin-bottom: 3px;
+}
+
+.guide-shortcut-row small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.48;
+}
+
+.start-guide-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.start-guide-footer .warmup-cal-actions {
+  margin-top: 0;
+}
