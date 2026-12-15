@@ -104,14 +104,16 @@ export const App: React.FC = () => {
   const [activePopupNews, setActivePopupNews] = useState<NewsFlashItem | null>(null);
   const [popupHoverPaused, setPopupHoverPaused] = useState<boolean>(false);
   const pendingStartGuideRef = useRef<boolean>(false);
+  const defaultRightWidth =
+    typeof window !== 'undefined' && window.innerWidth < 1360 ? 356 : 380;
   const [rightPanelWidth, setRightPanelWidth] = useState<number>(() => {
     try {
-      const saved = Number(localStorage.getItem('trader_trainer_sidebar_width'));
+      const saved = Number(localStorage.getItem('trader_trainer_sidebar_width_v2'));
       if (Number.isFinite(saved) && saved >= 270 && saved <= 620) return saved;
     } catch {
       // ignore
     }
-    return 304;
+    return defaultRightWidth;
   });
   const [isResizingSidebar, setIsResizingSidebar] = useState<boolean>(false);
   const [isMobile, setIsMobile] = useState<boolean>(() =>
@@ -184,7 +186,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem('trader_trainer_sidebar_width', String(rightPanelWidth));
+      localStorage.setItem('trader_trainer_sidebar_width_v2', String(rightPanelWidth));
     } catch {
       // ignore
     }
@@ -1341,7 +1343,7 @@ export const App: React.FC = () => {
               e.preventDefault();
               setIsResizingSidebar(true);
             }}
-            onDoubleClick={() => setRightPanelWidth(304)}
+            onDoubleClick={() => setRightPanelWidth(defaultRightWidth)}
           >
             <span className="sidebar-resizer-grip" />
           </div>
