@@ -10,8 +10,8 @@ import {
   copyTextToClipboard,
   downloadShareBlob,
   generateShareCardBlob,
+  getProductShareUrl,
   PRODUCT_NAME,
-  PRODUCT_URL,
 } from '../utils/shareCard';
 
 interface ShareResultButtonProps {
@@ -164,7 +164,8 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
       const url = `https://www.threads.net/intent/post?text=${encodeURIComponent(shareCopy)}`;
       window.open(url, '_blank', 'noopener,noreferrer');
     } else if (platform === 'telegram') {
-      const url = `https://t.me/share/url?url=${encodeURIComponent(PRODUCT_URL)}&text=${encodeURIComponent(shareCopy)}`;
+      const shareUrl = getProductShareUrl(lang);
+      const url = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareCopy)}`;
       window.open(url, '_blank', 'noopener,noreferrer');
     }
 
@@ -188,9 +189,9 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
     const blob = await ensureShareImageReady();
     try {
       const shareData: ShareData = {
-        title: `${PRODUCT_NAME} 复盘战绩`,
+        title: `${PRODUCT_NAME} ${lang === 'en' ? 'Replay Report' : '复盘战绩'}`,
         text: shareCopy,
-        url: PRODUCT_URL,
+        url: getProductShareUrl(lang),
       };
       if (blob && typeof File !== 'undefined') {
         const file = new File([blob], shareFilename, { type: 'image/png' });

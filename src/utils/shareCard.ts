@@ -1,9 +1,28 @@
 import { SessionAnalytics } from '../engine/analytics';
+import { detectLangFromHost } from '../i18n/I18nContext';
 import { ReplaySession } from '../types/trading';
 import { formatPct, formatUSDT, formatUTC } from './format';
 
 export const PRODUCT_NAME = 'Trader Trainer';
 export const PRODUCT_URL = 'https://tradertrain.vercel.app';
+
+export function getProductShareUrl(lang: 'zh' | 'en' = 'zh'): string {
+  if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
+    const host = window.location.hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1') {
+      const hostLang = detectLangFromHost(host);
+      if (hostLang === lang) {
+        return window.location.origin;
+      }
+      return `${window.location.origin}/${lang}`;
+    }
+  }
+  return `${PRODUCT_URL}/${lang}`;
+}
+
+function getDisplayShareHost(lang: 'zh' | 'en' = 'zh'): string {
+  return getProductShareUrl(lang).replace(/^https?:\/\//, '');
+}
 
 export interface ShareCardInput {
   session: ReplaySession;
@@ -29,12 +48,13 @@ export function buildShareCopy(input: ShareCardInput): string {
     const modeTag = session.scenarioId ? 'Historic Campaign' : `${durationDays}D Random Replay`;
     const rankSegment =
       rank && totalRanked ? ` · Global Rank #${rank}/${totalRanked}` : '';
+    const shareUrl = getProductShareUrl('en');
     return [
       `Just finished a BTCUSDT perpetual replay session on ${PRODUCT_NAME} — "${sessionTitle}" (${modeTag})${rankSegment}`,
       `Return ${formatPct(stats.returnPct)} (${formatUSDT(stats.netPnl, true)} USDT) | Max DD -${stats.maxDrawdownPct.toFixed(2)}% | Win Rate ${stats.winRatePct.toFixed(1)}% | Payoff ${payoffText}`,
       ``,
       `${PRODUCT_NAME} — Zero-lookahead historical market replay & trading discipline terminal`,
-      `Try free: ${PRODUCT_URL}`,
+      `Try free: ${shareUrl}`,
       `#TraderTrainer #BTC #CryptoTrading`,
     ].join('\n');
   }
@@ -42,13 +62,14 @@ export function buildShareCopy(input: ShareCardInput): string {
   const modeTag = session.scenarioId ? '历史极端战役' : `随机行情 ${durationDays} 天`;
   const rankSegment =
     rank && totalRanked ? ` · 全网收益排名 #${rank}/${totalRanked}` : '';
+  const shareUrl = getProductShareUrl('zh');
 
   const lines = [
     `刚在 ${PRODUCT_NAME} 完成一局 BTCUSDT 永续合约历史回放复盘「${sessionTitle}」(${modeTag})${rankSegment}`,
     `总收益率 ${formatPct(stats.returnPct)}（净盈亏 ${formatUSDT(stats.netPnl, true)} USDT）| 最大回撤 -${stats.maxDrawdownPct.toFixed(2)}% | 胜率 ${stats.winRatePct.toFixed(1)}% | 盈亏比 ${payoffText}`,
     ``,
     `${PRODUCT_NAME} — 真实历史 K 线回放、仓位风控与交易纪律训练终端`,
-    `在线免费训练：${PRODUCT_URL}`,
+    `在线免费训练：${shareUrl}`,
     `#TraderTrainer #BTC #CryptoTrading #交易复盘`,
   ];
 
@@ -481,7 +502,7 @@ export async function generateShareCardBlob(input: ShareCardInput): Promise<Blob
     626
   );
 
-  const urlText = 'tradertrain.vercel.app';
+  const urlText = getDisplayShareHost(lang);
   ctx.fillStyle = '#F2F4F7';
   ctx.font = `700 14px ${fontMono}`;
   const urlW = ctx.measureText(urlText).width;
