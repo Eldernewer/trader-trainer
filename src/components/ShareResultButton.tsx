@@ -26,8 +26,8 @@ interface ShareResultButtonProps {
   title?: string;
 }
 
-const POPOVER_WIDTH = 192;
-const POPOVER_EST_HEIGHT = 220;
+const POPOVER_WIDTH = 184;
+const POPOVER_EST_HEIGHT = 136;
 
 export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
   session,
@@ -153,22 +153,13 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
     }
   };
 
-  const handleSharePlatform = async (
-    platform: 'twitter' | 'instagram' | 'threads' | 'telegram'
-  ) => {
+  const handleSharePlatform = async (platform: 'twitter' | 'instagram') => {
     // Open target platform synchronously in click handler to avoid popup blockers
     if (platform === 'twitter') {
       const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareCopy)}`;
       window.open(url, '_blank', 'noopener,noreferrer');
-    } else if (platform === 'instagram') {
+    } else {
       window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
-    } else if (platform === 'threads') {
-      const url = `https://www.threads.net/intent/post?text=${encodeURIComponent(shareCopy)}`;
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } else if (platform === 'telegram') {
-      const shareUrl = getProductShareUrl(lang);
-      const url = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareCopy)}`;
-      window.open(url, '_blank', 'noopener,noreferrer');
     }
 
     setOpen(false);
@@ -280,54 +271,6 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
                   </svg>
                 </span>
                 <span className="share-platform-label">Instagram</span>
-                <ExternalLink size={11} className="share-ext-icon" />
-              </button>
-
-              <button
-                type="button"
-                className="share-platform-item"
-                onClick={() => handleSharePlatform('threads')}
-              >
-                <span className="share-platform-icon" aria-hidden="true">
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <circle cx="12" cy="12" r="4" />
-                    <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94" />
-                  </svg>
-                </span>
-                <span className="share-platform-label">Threads</span>
-                <ExternalLink size={11} className="share-ext-icon" />
-              </button>
-
-              <button
-                type="button"
-                className="share-platform-item"
-                onClick={() => handleSharePlatform('telegram')}
-              >
-                <span className="share-platform-icon" aria-hidden="true">
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M22 2L11 13" />
-                    <path d="M22 2L15 22L11 13L2 9L22 2Z" />
-                  </svg>
-                </span>
-                <span className="share-platform-label">Telegram</span>
                 <ExternalLink size={11} className="share-ext-icon" />
               </button>
 
