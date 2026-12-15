@@ -174,7 +174,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     <tr key={item.id} className={isMine ? 'lb-my-row' : ''}>
                       <td>
                         <span className={`rank-badge rank-${rank <= 3 ? rank : 'other'}`}>
-                          {rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`}
+                          {String(rank).padStart(2, '0')}
                         </span>
                       </td>
                       <td>

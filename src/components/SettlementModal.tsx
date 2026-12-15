@@ -201,8 +201,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
           {lbError && <div className="lb-inline-error">{lbError}</div>}
           {lbResult && (
             <div className="lb-inline-success">
-              ✅ 已成功上榜！当前全网收益排名 <b>第 #{lbResult.rank} 名</b>（共 {lbResult.totalCount}{' '}
-              条成绩）
+              已上榜 · 当前全网收益排名 <b>#{lbResult.rank}</b>（共 {lbResult.totalCount} 条成绩）
             </div>
           )}
         </div>

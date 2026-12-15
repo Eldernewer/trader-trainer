@@ -334,14 +334,14 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       width: el.clientWidth,
       height: el.clientHeight,
       layout: {
-        background: { type: ColorType.Solid, color: '#0b0e11' },
-        textColor: '#848e9c',
-        fontFamily: "-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif",
+        background: { type: ColorType.Solid, color: '#090a0c' },
+        textColor: '#8a93a2',
+        fontFamily: "'JetBrains Mono', -apple-system, BlinkMacSystemFont, monospace",
         fontSize: 11,
       },
       grid: {
-        vertLines: { color: '#161a1e' },
-        horzLines: { color: '#161a1e' },
+        vertLines: { color: '#13171d' },
+        horzLines: { color: '#13171d' },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
@@ -372,12 +372,12 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     });
 
     const candleSeries = chart.addCandlestickSeries({
-      upColor: '#0ecb81',
-      downColor: '#f6465d',
-      borderUpColor: '#0ecb81',
-      borderDownColor: '#f6465d',
-      wickUpColor: '#0ecb81',
-      wickDownColor: '#f6465d',
+      upColor: '#00d084',
+      downColor: '#f04452',
+      borderUpColor: '#00d084',
+      borderDownColor: '#f04452',
+      wickUpColor: '#00d084',
+      wickDownColor: '#f04452',
       priceFormat: { type: 'price', precision: 1, minMove: 0.1 },
     });
 
@@ -1010,7 +1010,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                       <text
                         x={8}
                         y={14.5}
-                        fill={d.isAlert ? '#f59e0b' : '#c084fc'}
+                        fill={d.isAlert ? '#e5a93c' : '#c084fc'}
                         fontSize={10.5}
                         style={{ cursor: 'pointer' }}
                         onClick={(ev) => {
@@ -1019,11 +1019,11 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                             ...d,
                             isAlert: !d.isAlert,
                             alertTriggered: false,
-                            color: !d.isAlert ? '#f59e0b' : '#a855f7',
+                            color: !d.isAlert ? '#e5a93c' : '#a855f7',
                           });
                         }}
                       >
-                        {d.isAlert ? '🔔取消预警' : '🔔设为预警'}
+                        {d.isAlert ? '取消预警' : '设为预警'}
                       </text>
                       <line x1={76} y1={4} x2={76} y2={18} stroke="#363d47" />
                       <text

@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { BottomAccountPanel } from './components/BottomAccountPanel';
+import { BrandLogo } from './components/BrandLogo';
 import { ChartPane, DrawingToolMode } from './components/ChartPane';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { MacroInspectorModal } from './components/MacroInspectorModal';
@@ -566,8 +567,10 @@ export const App: React.FC = () => {
       <header className="terminal-topbar" onClick={(e) => e.stopPropagation()}>
         <div className="topbar-left">
           <button className="nav-back-btn" onClick={handleBackToLauncher} title="保存并返回存档首页">
-            <ArrowLeft size={15} /> 首页
+            <ArrowLeft size={14} />
           </button>
+
+          <BrandLogo size={20} showWordmark={false} />
 
           <div className="symbol-clock-box">
             <div className="symbol-row">
@@ -974,8 +977,8 @@ export const App: React.FC = () => {
       {/* Warmup Fly-through Banner */}
       {warmupClock !== null && (
         <div className="warmup-banner">
-          <span>⚡ 正在快速推演开局前历史走势以建立盘感... ({formatUTC(warmupClock)})</span>
-          <button onClick={() => setWarmupClock(null)}>立即跳过热身</button>
+          <span>PRE-SESSION WARMUP · 正在快速推演开局前历史走势 ({formatUTC(warmupClock)})</span>
+          <button onClick={() => setWarmupClock(null)}>跳过热身</button>
         </div>
       )}
 

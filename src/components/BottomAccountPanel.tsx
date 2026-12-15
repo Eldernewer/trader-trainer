@@ -444,9 +444,9 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                       <td>
                         {d.type === 'hline'
                           ? d.isAlert
-                            ? '🔔 价格预警线'
-                            : '━ 水平支撑/阻力线'
-                          : '╱ 跨周期趋势线'}
+                            ? '价格预警线'
+                            : '水平支撑 / 阻力线'
+                          : '跨周期趋势线'}
                       </td>
                       <td>
                         {d.type === 'hline'

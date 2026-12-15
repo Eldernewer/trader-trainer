@@ -1,18 +1,22 @@
 :root {
-  --bg-primary: #0b0e11;
-  --bg-panel: #161a1e;
-  --bg-elevated: #1e2329;
-  --bg-hover: #2b3139;
-  --border-subtle: #262c34;
-  --text-primary: #eaecef;
-  --text-secondary: #848e9c;
-  --text-muted: #5e6673;
-  --up-green: #0ecb81;
-  --up-green-bg: rgba(14, 203, 129, 0.14);
-  --down-red: #f6465d;
-  --down-red-bg: rgba(246, 70, 93, 0.14);
-  --accent-gold: #f0b90b;
-  --accent-blue: #38bdf8;
+  --bg-primary: #090a0c;
+  --bg-panel: #0e1116;
+  --bg-elevated: #151921;
+  --bg-hover: #1d222c;
+  --border-subtle: #1e232d;
+  --border-strong: #2d3442;
+  --text-primary: #f2f4f7;
+  --text-secondary: #8a93a2;
+  --text-muted: #555e6d;
+  --up-green: #00d084;
+  --up-green-bg: rgba(0, 208, 132, 0.12);
+  --down-red: #f04452;
+  --down-red-bg: rgba(240, 68, 82, 0.12);
+  --accent-gold: #e5a93c;
+  --accent-blue: #94a3b8;
+  --font-display: 'Space Grotesk', 'PingFang SC', -apple-system, sans-serif;
+  --font-sans: 'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 * {
@@ -28,7 +32,7 @@ body,
   height: 100%;
   background: var(--bg-primary);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: var(--font-sans);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
@@ -3397,4 +3401,722 @@ input {
 .lb-time-cell {
   color: var(--text-muted);
   font-size: 11.5px;
+}
+
+/* ================= SWISS PRECISION BRAND & ANTI-AI OVERHAUL ================= */
+.brand-logo-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  user-select: none;
+}
+
+.brand-logo-svg {
+  flex-shrink: 0;
+  display: block;
+}
+
+.brand-wordmark-col {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.brand-wordmark-text {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  color: var(--text-primary);
+}
+
+.brand-wordmark-sub {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+}
+
+/* Swiss Homepage Layout */
+.swiss-launcher {
+  min-height: 100vh;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+}
+
+.swiss-header {
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(9, 10, 12, 0.9);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  backdrop-filter: blur(8px);
+}
+
+.swiss-header-inner {
+  max-width: 1040px;
+  margin: 0 auto;
+  height: 58px;
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.swiss-header-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  margin-right: 12px;
+}
+
+.mono-spec {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.meta-dot {
+  width: 3px;
+  height: 3px;
+  background: var(--border-strong);
+  display: inline-block;
+}
+
+.swiss-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  padding: 6px 12px;
+  border-radius: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.swiss-nav-btn:hover {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  border-color: var(--text-primary);
+}
+
+.swiss-main {
+  max-width: 1040px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 46px 28px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+}
+
+.swiss-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 680px;
+}
+
+.swiss-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+}
+
+.signal-square {
+  width: 6px;
+  height: 6px;
+  background: var(--up-green);
+  display: inline-block;
+}
+
+.swiss-hero h1 {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.22;
+  color: var(--text-primary);
+}
+
+.swiss-hero p {
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.65;
+}
+
+/* Precision Instrument Deck */
+.swiss-deck {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  border-radius: 2px;
+}
+
+.swiss-mode-bar {
+  display: flex;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-primary);
+}
+
+.swiss-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 2px solid transparent;
+  padding: 13px 22px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.swiss-mode-tab:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.swiss-mode-tab.active {
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border-bottom-color: var(--text-primary);
+}
+
+.tab-index {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.swiss-mode-tab.active .tab-index {
+  color: var(--up-green);
+}
+
+.swiss-deck-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.swiss-controls-stack {
+  padding: 24px 24px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.swiss-ruler-group {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.swiss-ruler-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.ruler-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.ruler-current {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Hairline Ruler Grid — 1px shared dividers, zero bubbly cards */
+.swiss-year-ruler {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 1px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.swiss-duration-ruler {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.swiss-ruler-cell {
+  background: var(--bg-primary);
+  border: none;
+  padding: 12px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: background 0.12s, color 0.12s;
+}
+
+.swiss-ruler-cell.dur {
+  padding: 13px 12px;
+  align-items: flex-start;
+}
+
+.swiss-ruler-cell:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.swiss-ruler-cell.active {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+}
+
+.cell-main {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.cell-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.swiss-ruler-cell.active .cell-sub {
+  color: #3f4652;
+  font-weight: 500;
+}
+
+/* Scenario Architectural Grid */
+.swiss-scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1px;
+  background: var(--border-subtle);
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+.swiss-scenario-cell {
+  background: var(--bg-panel);
+  border: none;
+  border-left: 2px solid transparent;
+  padding: 16px 20px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.swiss-scenario-cell:hover {
+  background: var(--bg-elevated);
+}
+
+.swiss-scenario-cell.active {
+  background: #141920;
+  border-left-color: var(--up-green);
+}
+
+.sc-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.sc-num {
+  color: var(--text-muted);
+}
+
+.swiss-scenario-cell.active .sc-num {
+  color: var(--up-green);
+}
+
+.sc-date {
+  color: var(--text-secondary);
+}
+
+.sc-tag {
+  margin-left: auto;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-strong);
+  padding: 1px 6px;
+  border-radius: 2px;
+}
+
+.sc-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sc-summary {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* Deck Footer CTA Bar */
+.swiss-deck-footer {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-primary);
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.deck-footer-specs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.swiss-primary-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  border: 1px solid var(--text-primary);
+  padding: 10px 22px;
+  border-radius: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.12s;
+}
+
+.swiss-primary-cta:hover {
+  opacity: 0.9;
+}
+
+.swiss-primary-cta:active {
+  transform: translateY(1px);
+}
+
+.swiss-loading-inline {
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.swiss-loading-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.swiss-loading-track {
+  height: 3px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.swiss-loading-fill {
+  height: 100%;
+  background: var(--up-green);
+  transition: width 0.2s ease;
+}
+
+/* Local Archives Flat Editorial Table */
+.swiss-archives {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.swiss-archives-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.swiss-archives-empty {
+  padding: 28px 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.swiss-archives-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.swiss-archives-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.swiss-archives-table th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 8px 10px 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.swiss-archives-table td {
+  padding: 12px 10px 12px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.swiss-archives-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.arch-name {
+  color: var(--text-primary) !important;
+  font-weight: 500;
+}
+
+.mono-cell {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.arch-status {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  border: 1px solid var(--border-strong);
+}
+
+.arch-status.live {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.arch-status.done {
+  color: var(--up-green);
+  border-color: rgba(0, 208, 132, 0.35);
+}
+
+.arch-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.arch-open-btn {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  padding: 4px 12px;
+  border-radius: 2px;
+  font-size: 11.5px;
+  cursor: pointer;
+  margin-right: 6px;
+}
+
+.arch-open-btn:hover {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  border-color: var(--text-primary);
+}
+
+.arch-del-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  padding: 4px 6px;
+  border-radius: 2px;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.arch-del-btn:hover {
+  color: var(--down-red);
+  border-color: rgba(240, 68, 82, 0.35);
+}
+
+/* ================= SWISS TERMINAL REFINEMENTS (SHARP & MONO) ================= */
+.terminal-topbar {
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.clock-row,
+.acct-stat strong,
+.ohlc-legend,
+.ma-values-row,
+.terminal-table td,
+.macro-row-right,
+.kpi-card strong,
+.rank-badge,
+.speed-selector button,
+.leverage-pills button {
+  font-family: var(--font-mono);
+}
+
+.clock-row {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.perp-tag {
+  border-radius: 2px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.playback-bar,
+.tool-btn,
+.step-btn,
+.nav-back-btn,
+.settle-btn,
+.order-type-tabs,
+.order-field input,
+.leverage-pills button,
+.pct-slider-btns button,
+.macro-row-btn,
+.live-news-scroll,
+.dropdown-popover,
+.settlement-modal,
+.leaderboard-modal,
+.macro-inspector-modal,
+.warmup-calendar-card,
+.mini-modal,
+.breaking-news-popup {
+  border-radius: 3px;
+}
+
+.play-toggle-btn {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  border-radius: 2px;
+}
+
+.play-toggle-btn.playing {
+  background: var(--up-green);
+  color: #06140d;
+}
+
+.speed-selector button.active,
+.tf-tab.active,
+.leverage-pills button.active,
+.pct-slider-btns button.active,
+.margin-mode-switcher button.active,
+.macro-range-pills button.active,
+.lb-filter-pills button.active,
+.lb-sort-pills button.active {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  border-color: var(--text-primary);
+  font-weight: 600;
+}
+
+.tool-btn.active,
+.tool-btn.active-gold {
+  background: var(--bg-hover);
+  border-color: var(--text-secondary);
+  color: var(--text-primary);
+}
+
+.bottom-tabs-left button.active {
+  color: var(--text-primary);
+  border-bottom-color: var(--text-primary);
+}
+
+.btn-buy-long {
+  background: var(--up-green);
+  color: #04150d;
+  border-radius: 2px;
+}
+
+.btn-sell-short {
+  background: var(--down-red);
+  color: #ffffff;
+  border-radius: 2px;
+}
+
+.primary-btn,
+.lb-submit-btn,
+.mini-modal-actions button.primary {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  border-color: var(--text-primary);
+  border-radius: 2px;
+}
+
+.rank-badge.rank-1 {
+  color: var(--up-green);
+}
+
+.rank-badge.rank-2 {
+  color: var(--text-primary);
+}
+
+.rank-badge.rank-3 {
+  color: var(--accent-gold);
+}
+
+.warmup-banner {
+  background: #11151b;
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.warmup-banner button {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  border-radius: 2px;
+}
+
+.warmup-banner button:hover {
+  background: var(--text-primary);
+  color: var(--bg-primary);
+}
+
+@media (max-width: 820px) {
+  .swiss-year-ruler {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .swiss-duration-ruler,
+  .swiss-scenario-grid {
+    grid-template-columns: 1fr;
+  }
 }
