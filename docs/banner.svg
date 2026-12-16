@@ -27,7 +27,7 @@
     <rect x="760" y="54" width="388" height="212" rx="3" fill="#0D1015" stroke="#1E232D" stroke-width="1"/>
     <line x1="760" y1="86" x2="1148" y2="86" stroke="#1E232D" stroke-width="1"/>
     <circle cx="778" cy="70" r="3" fill="#00D084"/>
-    <text x="790" y="74" fill="#8A93A2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" letter-spacing="0.06em">BTCUSDT-PERP · 15M REPLAY</text>
+    <text x="790" y="74" fill="#8A93A2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" letter-spacing="0.06em">BTC · XAU · US100 · 15M REPLAY</text>
     <text x="1084" y="74" fill="#00D084" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700">+24.80%</text>
 
     <!-- Baseline dashed -->
@@ -79,17 +79,17 @@
 
   <!-- Spec Strip -->
   <g transform="translate(56, 198)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600">
-    <rect x="0" y="0" width="124" height="28" rx="2" fill="#F2F4F7"/>
-    <text x="62" y="18" text-anchor="middle" fill="#090A0C">BTCUSDT-PERP</text>
+    <rect x="0" y="0" width="146" height="28" rx="2" fill="#F2F4F7"/>
+    <text x="73" y="18" text-anchor="middle" fill="#090A0C">BTC · XAU · US100</text>
 
-    <rect x="134" y="0" width="124" height="28" rx="2" fill="#12161E" stroke="#2D3442" stroke-width="1"/>
-    <text x="196" y="18" text-anchor="middle" fill="#D5DCE6">1M SYNTH ENGINE</text>
+    <rect x="156" y="0" width="124" height="28" rx="2" fill="#12161E" stroke="#2D3442" stroke-width="1"/>
+    <text x="218" y="18" text-anchor="middle" fill="#D5DCE6">1M SYNTH ENGINE</text>
 
-    <rect x="268" y="0" width="136" height="28" rx="2" fill="#12161E" stroke="#2D3442" stroke-width="1"/>
-    <text x="336" y="18" text-anchor="middle" fill="#D5DCE6">ISOLATED / CROSS</text>
+    <rect x="290" y="0" width="136" height="28" rx="2" fill="#12161E" stroke="#2D3442" stroke-width="1"/>
+    <text x="358" y="18" text-anchor="middle" fill="#D5DCE6">ISOLATED / CROSS</text>
 
-    <rect x="414" y="0" width="126" height="28" rx="2" fill="#12161E" stroke="#2D3442" stroke-width="1"/>
-    <text x="477" y="18" text-anchor="middle" fill="#00D084">ZERO LOOKAHEAD</text>
+    <rect x="436" y="0" width="126" height="28" rx="2" fill="#12161E" stroke="#2D3442" stroke-width="1"/>
+    <text x="499" y="18" text-anchor="middle" fill="#00D084">ZERO LOOKAHEAD</text>
   </g>
 
   <!-- Footer URL -->
