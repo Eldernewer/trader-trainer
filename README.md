@@ -137,6 +137,12 @@ npm run build
 
 ---
 
+## Disclaimer
+
+Trader Trainer is a historical paper-trading simulator built strictly for educational practice and discipline review. Nothing in this project constitutes financial or investment advice. Historical market data is sourced from public Binance and Dukascopy feeds.
+
+---
+
 ## License
 
 MIT © [swen-chan](https://github.com/swen-chan)

@@ -14,7 +14,11 @@ import { getAllMacroSnapshots, getFedStatusAtClock, getMacroCandlesAtClock } fro
 import { buildLiveNewsFeed } from '../../data/newsWire';
 import { floorBtcQty, formatBtcQty } from '../../utils/format';
 import { GET as leaderboardGET, POST as leaderboardPOST } from '../../../api/leaderboard';
-import { parseDukascopyBi5, resolveDukascopyDivisor } from '../../../api/market-data';
+import {
+  GET as marketDataGET,
+  parseDukascopyBi5,
+  resolveDukascopyDivisor,
+} from '../../../api/market-data';
 import lzma from 'lzma-purejs';
 
 function createMockSession(startTime: number): ReplaySession {
@@ -537,5 +541,66 @@ describe('Perpetual futures matching engine', () => {
     expect(goldOnly.entries.length).toBeGreaterThanOrEqual(1);
     expect(goldOnly.entries.every((e) => e.symbol === 'XAUUSD')).toBe(true);
     expect(goldOnly.entries.some((e) => e.username === 'GoldBug')).toBe(true);
+  });
+
+  it('blocks cross-origin abuse on /api/market-data and /api/leaderboard and rejects spam scores', async () => {
+    // 1. Cross-origin request to market-data proxy must return 403 and never wildcard CORS
+    const badProxy = await marketDataGET(
+      new Request('https://tradertrain.vercel.app/api/market-data?symbol=XAUUSD&granularity=day&year=2024', {
+        headers: { Origin: 'https://other-site.example.com' },
+      })
+    );
+    expect(badProxy.status).toBe(403);
+    expect(badProxy.headers.get('Access-Control-Allow-Origin')).toBeNull();
+
+    // 2. Cross-origin POST to leaderboard must return 403
+    const badPost = await leaderboardPOST(
+      new Request('https://tradertrain.vercel.app/api/leaderboard', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://other-site.example.com',
+        },
+        body: JSON.stringify({ id: 'ses_bad_1', username: 'Spammer', totalExecutions: 2, returnPct: 10, maxDrawdownPct: 1 }),
+      })
+    );
+    expect(badPost.status).toBe(403);
+
+    // 3. Headerless production POST (casual curl bot) must return 403
+    const curlPost = await leaderboardPOST(
+      new Request('https://tradertrain.vercel.app/api/leaderboard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: 'ses_bad_2', username: 'BotUser', totalExecutions: 2, returnPct: 10, maxDrawdownPct: 1 }),
+      })
+    );
+    expect(curlPost.status).toBe(403);
+
+    // 4. Same-origin spam score (+9999% return) must return 400
+    const spamScore = await leaderboardPOST(
+      new Request('https://tradertrain.vercel.app/api/leaderboard', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://tradertrain.vercel.app',
+        },
+        body: JSON.stringify({
+          id: 'ses_bad_3',
+          username: 'FakePro',
+          symbol: 'BTCUSDT',
+          mode: 'RANDOM',
+          sessionLabel: 'Fake',
+          durationDays: 7,
+          returnPct: 9999,
+          netPnl: 999900,
+          maxDrawdownPct: 0.1,
+          winRatePct: 100,
+          payoffRatio: 50,
+          closedTradeCount: 2,
+          totalExecutions: 4,
+        }),
+      })
+    );
+    expect(spamScore.status).toBe(400);
   });
 });

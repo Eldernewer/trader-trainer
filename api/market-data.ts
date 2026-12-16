@@ -115,19 +115,41 @@ export function parseDukascopyBi5(
   return candles;
 }
 
+function isAllowedOrigin(request: Request): boolean {
+  const reqHost = new URL(request.url).host.toLowerCase();
+  const origin = request.headers.get('origin');
+  const referer = request.headers.get('referer');
+
+  const checkUrlHost = (raw: string): boolean => {
+    try {
+      return new URL(raw).host.toLowerCase() === reqHost;
+    } catch {
+      return false;
+    }
+  };
+
+  if (origin) return checkUrlHost(origin);
+  if (referer) return checkUrlHost(referer);
+  // Allow same-origin navigation/test requests without Origin/Referer
+  return true;
+}
+
 function jsonResp(body: unknown, status = 200, cacheControl = 'no-store'): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': cacheControl,
-      'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }
 
 export async function GET(request: Request): Promise<Response> {
   try {
+    if (!isAllowedOrigin(request)) {
+      return jsonResp({ error: 'Cross-origin access is not permitted.' }, 403);
+    }
     const url = new URL(request.url);
     const symbolParam = (url.searchParams.get('symbol') || '').toUpperCase();
     if (symbolParam !== 'XAUUSD' && symbolParam !== 'US100') {

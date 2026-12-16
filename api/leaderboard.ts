@@ -92,6 +92,13 @@ async function ensurePgTable(sql: NeonQueryFunction<false, false>): Promise<void
   await sql`
     CREATE INDEX IF NOT EXISTS idx_lb_calmar_score ON leaderboard_entries (calmar_score DESC)
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS leaderboard_rate_limits (
+      ip TEXT PRIMARY KEY,
+      window_start BIGINT NOT NULL,
+      count INTEGER NOT NULL
+    )
+  `;
   pgTableReady = true;
 }
 
@@ -295,9 +302,22 @@ async function upsertEntry(
         (SELECT COUNT(*)::int FROM leaderboard_entries) AS total
     `) as Record<string, unknown>[];
 
+    // Prevent unbounded free-tier table growth if spammed: prune lowest-return tail above cap
+    const totalCount = Number(rankRows[0]?.total ?? 1);
+    if (totalCount > MAX_STORED_ENTRIES + 50) {
+      await sql`
+        DELETE FROM leaderboard_entries
+        WHERE id IN (
+          SELECT id FROM leaderboard_entries
+          ORDER BY return_pct DESC, max_drawdown_pct ASC
+          OFFSET ${MAX_STORED_ENTRIES}
+        )
+      `;
+    }
+
     return {
       rank: Number(rankRows[0]?.rank ?? 1),
-      totalCount: Number(rankRows[0]?.total ?? 1),
+      totalCount: Math.min(totalCount, MAX_STORED_ENTRIES),
       storage: 'postgres',
     };
   }
@@ -335,6 +355,32 @@ async function upsertEntry(
 }
 
 async function checkRateLimit(ip: string): Promise<boolean> {
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    try {
+      const sql = neon(pgUrl);
+      await ensurePgTable(sql);
+      const now = Date.now();
+      const rows = (await sql`
+        INSERT INTO leaderboard_rate_limits (ip, window_start, count)
+        VALUES (${ip}, ${now}, 1)
+        ON CONFLICT (ip) DO UPDATE SET
+          count = CASE
+            WHEN ${now} - leaderboard_rate_limits.window_start > 60000 THEN 1
+            ELSE leaderboard_rate_limits.count + 1
+          END,
+          window_start = CASE
+            WHEN ${now} - leaderboard_rate_limits.window_start > 60000 THEN ${now}
+            ELSE leaderboard_rate_limits.window_start
+          END
+        RETURNING count
+      `) as Record<string, unknown>[];
+      return Number(rows[0]?.count ?? 1) <= 10;
+    } catch {
+      // Fallback to memory rate limit if DB hiccups
+    }
+  }
+
   const redis = getRedisCreds();
   if (redis) {
     const key = `trader_trainer:rl:${ip}`;
@@ -342,7 +388,7 @@ async function checkRateLimit(ip: string): Promise<boolean> {
     if (count === 1) {
       await redisCommand(redis, ['EXPIRE', key, 60]);
     }
-    return count <= 12;
+    return count <= 10;
   }
   const now = Date.now();
   const existing = memoryRateLimits.get(ip);
@@ -352,6 +398,30 @@ async function checkRateLimit(ip: string): Promise<boolean> {
   }
   existing.count += 1;
   return existing.count <= 15;
+}
+
+function isSameOriginPost(request: Request): boolean {
+  const reqUrl = new URL(request.url);
+  const reqHost = reqUrl.host.toLowerCase();
+  const isLocal =
+    reqUrl.hostname === 'localhost' ||
+    reqUrl.hostname === '127.0.0.1';
+
+  const origin = request.headers.get('origin');
+  const referer = request.headers.get('referer');
+
+  const matchesHost = (raw: string): boolean => {
+    try {
+      return new URL(raw).host.toLowerCase() === reqHost;
+    } catch {
+      return false;
+    }
+  };
+
+  if (origin) return matchesHost(origin);
+  if (referer) return matchesHost(referer);
+  // In production, block headerless cross-site POSTs (allow local unit tests)
+  return isLocal;
 }
 
 function sanitizeUsername(raw: unknown): string {
@@ -369,6 +439,7 @@ function jsonResponse(payload: unknown, status = 200): Response {
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }
@@ -397,6 +468,10 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
+    if (!isSameOriginPost(request)) {
+      return jsonResponse({ ok: false, error: '非法来源请求，请在官方站点提交成绩' }, 403);
+    }
+
     const ip =
       request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
       request.headers.get('x-real-ip') ||
@@ -430,11 +505,17 @@ export async function POST(request: Request): Promise<Response> {
       : 0;
     const durationDays = Math.min(35, Math.max(1, Math.round(Number(body.durationDays) || 7)));
 
-    if (!Number.isFinite(totalExecutions) || totalExecutions < 1) {
-      return jsonResponse({ ok: false, error: '至少需要完成 1 笔成交才可参与排行榜' }, 400);
+    if (!Number.isFinite(totalExecutions) || totalExecutions < 1 || totalExecutions > 2000) {
+      return jsonResponse({ ok: false, error: '成交笔数无效（需在 1~2000 之间）' }, 400);
     }
-    if (!Number.isFinite(returnPct) || returnPct < -100 || returnPct > 10000) {
+    if (!Number.isFinite(closedTradeCount) || closedTradeCount < 0 || closedTradeCount > totalExecutions) {
+      return jsonResponse({ ok: false, error: '平仓笔数异常' }, 400);
+    }
+    if (!Number.isFinite(returnPct) || returnPct < -100 || returnPct > 2000) {
       return jsonResponse({ ok: false, error: '收益率数值超出合理范围' }, 400);
+    }
+    if (!Number.isFinite(netPnl) || Math.abs(netPnl) > 500000) {
+      return jsonResponse({ ok: false, error: '净盈亏数值超出合理范围' }, 400);
     }
     if (!Number.isFinite(maxDrawdownPct) || maxDrawdownPct < 0 || maxDrawdownPct > 100) {
       return jsonResponse({ ok: false, error: '最大回撤数值无效' }, 400);

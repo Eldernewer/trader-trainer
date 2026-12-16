@@ -137,6 +137,12 @@ npm run build
 
 ---
 
+## 免责声明
+
+Trader Trainer 仅用于历史行情模拟练习、复盘分析与交易纪律训练，不构成任何投资或财务建议。历史行情数据源自 Binance 与 Dukascopy 公开历史数据源。
+
+---
+
 ## 开源协议
 
 MIT © [swen-chan](https://github.com/swen-chan)
