@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTimeframeSeries, getBucketTime } from '../aggregator';
+import { buildTimeframeSeries, calculateMACD, calculateRSI, getBucketTime } from '../aggregator';
 import {
   findUpcomingWeekendClose,
   isFridayPreWeekendWindow,
@@ -634,5 +634,41 @@ describe('Perpetual futures matching engine', () => {
     expect((await makeSameIpReq(1)).status).toBe(200);
     expect((await makeSameIpReq(2)).status).toBe(200);
     expect((await makeSameIpReq(3)).status).toBe(429);
+  });
+
+  it('computes MACD(12,26,9) and Wilder RSI(14) accurately with strict [0,100] bounds', () => {
+    // Build 60 monotonically rising candles -> DIF > 0, DEA > 0, RSI = 100
+    const rising: Candle[] = Array.from({ length: 60 }, (_, i) => ({
+      time: 1700000000 + i * 3600,
+      open: 100 + i * 2,
+      high: 101 + i * 2,
+      low: 99 + i * 2,
+      close: 100 + (i + 1) * 2,
+      volume: 10,
+    }));
+    const macdUp = calculateMACD(rising, 12, 26, 9);
+    const rsiUp = calculateRSI(rising, 14);
+    expect(macdUp.dif).toHaveLength(60 - 26 + 1);
+    expect(macdUp.dea).toHaveLength(macdUp.dif.length - 9 + 1);
+    expect(macdUp.hist).toHaveLength(macdUp.dea.length);
+    expect(macdUp.dif[macdUp.dif.length - 1].value).toBeGreaterThan(0);
+    expect(macdUp.dea[macdUp.dea.length - 1].value).toBeGreaterThan(0);
+    expect(rsiUp).toHaveLength(60 - 14);
+    expect(rsiUp[rsiUp.length - 1].value).toBe(100);
+
+    // Build 60 oscillating/falling candles -> RSI strictly within [0, 100], DIF < 0
+    const falling: Candle[] = Array.from({ length: 60 }, (_, i) => ({
+      time: 1700000000 + i * 3600,
+      open: 300 - i * 2,
+      high: 301 - i * 2,
+      low: 299 - i * 2,
+      close: 300 - i * 2 + (i % 5 === 0 ? 1 : -2),
+      volume: 10,
+    }));
+    const macdDown = calculateMACD(falling, 12, 26, 9);
+    const rsiDown = calculateRSI(falling, 14);
+    expect(macdDown.dif[macdDown.dif.length - 1].value).toBeLessThan(0);
+    expect(rsiDown.every((p) => p.value >= 0 && p.value <= 100)).toBe(true);
+    expect(rsiDown[rsiDown.length - 1].value).toBeLessThan(35);
   });
 });

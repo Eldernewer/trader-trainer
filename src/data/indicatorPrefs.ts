@@ -21,6 +21,12 @@ export const DEFAULT_MA_LIST: MaItemConfig[] = [
 export const DEFAULT_INDICATOR_CONFIG: IndicatorConfig = {
   showVolume: true,
   showAxisLabels: true,
+  showMacd: false,
+  macdFast: 12,
+  macdSlow: 26,
+  macdSignal: 9,
+  showRsi: false,
+  rsiPeriod: 14,
   maList: DEFAULT_MA_LIST,
 };
 
@@ -44,6 +50,12 @@ export function loadIndicatorPrefs(): IndicatorConfig {
     return {
       showVolume: parsed.showVolume ?? true,
       showAxisLabels: parsed.showAxisLabels ?? true,
+      showMacd: parsed.showMacd ?? false,
+      macdFast: parsed.macdFast ?? 12,
+      macdSlow: parsed.macdSlow ?? 26,
+      macdSignal: parsed.macdSignal ?? 9,
+      showRsi: parsed.showRsi ?? false,
+      rsiPeriod: parsed.rsiPeriod ?? 14,
       maList: parsed.maList,
     };
   } catch {

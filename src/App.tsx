@@ -1036,18 +1036,19 @@ export const App: React.FC = () => {
             )}
           </div>
 
-          {/* Upgraded Custom EMA(X) / MA(X) & Color Settings Popover */}
+          {/* Upgraded Custom EMA(X) / MA(X), MACD & RSI Indicator Settings Popover */}
           <div className="popover-anchor">
             <button
               className={`tool-btn ${openPopover === 'IND' ? 'active' : ''}`}
               onClick={() => setOpenPopover(openPopover === 'IND' ? null : 'IND')}
+              title={tr('配置均线、成交量、MACD 与 RSI 副图指标', 'Configure MA/EMA, Volume, MACD & RSI')}
             >
-              <Settings2 size={13} /> {tr('均线/量', 'MA/Vol')}
+              <Settings2 size={13} /> {tr('指标', 'Indicators')}
             </button>
             {openPopover === 'IND' && (
               <div className="dropdown-popover ind-custom-popover">
                 <div className="pop-header-row">
-                  <h4>{tr('自定义 EMA / MA 周期与颜色', 'Custom EMA / MA & Colors')}</h4>
+                  <h4>{tr('主图均线与副图指标', 'Overlays & Sub-Pane Indicators')}</h4>
                   <button
                     type="button"
                     className="reset-ma-btn"
@@ -1085,6 +1086,115 @@ export const App: React.FC = () => {
                   />
                   <span>{tr('在右侧价格轴显示均线数值标签', 'Show MA labels on price axis')}</span>
                 </label>
+
+                {/* Optional Sub-Pane Indicators (OFF by default for clean canvas) */}
+                <div className="subpane-ind-section">
+                  <div className="subpane-ind-title">
+                    {tr('副图指标（可选开启）', 'Sub-Pane Oscillators (Optional)')}
+                  </div>
+
+                  <label className="pop-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(activeSession.indicators.showMacd)}
+                      onChange={(e) =>
+                        updateIndicators({
+                          ...activeSession.indicators,
+                          showMacd: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      MACD ({activeSession.indicators.macdFast ?? 12},{' '}
+                      {activeSession.indicators.macdSlow ?? 26},{' '}
+                      {activeSession.indicators.macdSignal ?? 9})
+                    </span>
+                  </label>
+
+                  {activeSession.indicators.showMacd && (
+                    <div className="subpane-params-row">
+                      <label>
+                        <span>Fast</span>
+                        <input
+                          type="number"
+                          min={2}
+                          max={100}
+                          value={activeSession.indicators.macdFast ?? 12}
+                          onChange={(e) =>
+                            updateIndicators({
+                              ...activeSession.indicators,
+                              macdFast: Math.max(2, Math.min(100, Number(e.target.value) || 12)),
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        <span>Slow</span>
+                        <input
+                          type="number"
+                          min={3}
+                          max={200}
+                          value={activeSession.indicators.macdSlow ?? 26}
+                          onChange={(e) =>
+                            updateIndicators({
+                              ...activeSession.indicators,
+                              macdSlow: Math.max(3, Math.min(200, Number(e.target.value) || 26)),
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        <span>Signal</span>
+                        <input
+                          type="number"
+                          min={2}
+                          max={60}
+                          value={activeSession.indicators.macdSignal ?? 9}
+                          onChange={(e) =>
+                            updateIndicators({
+                              ...activeSession.indicators,
+                              macdSignal: Math.max(2, Math.min(60, Number(e.target.value) || 9)),
+                            })
+                          }
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  <label className="pop-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(activeSession.indicators.showRsi)}
+                      onChange={(e) =>
+                        updateIndicators({
+                          ...activeSession.indicators,
+                          showRsi: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>RSI ({activeSession.indicators.rsiPeriod ?? 14})</span>
+                  </label>
+
+                  {activeSession.indicators.showRsi && (
+                    <div className="subpane-params-row">
+                      <label>
+                        <span>{tr('周期 Period', 'Period')}</span>
+                        <input
+                          type="number"
+                          min={2}
+                          max={100}
+                          value={activeSession.indicators.rsiPeriod ?? 14}
+                          onChange={(e) =>
+                            updateIndicators({
+                              ...activeSession.indicators,
+                              rsiPeriod: Math.max(2, Math.min(100, Number(e.target.value) || 14)),
+                            })
+                          }
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
 
                 <div className="ma-editor-list">
                   {activeSession.indicators.maList.map((ma, idx) => (
@@ -1512,6 +1622,12 @@ export const App: React.FC = () => {
                   'info'
                 );
               }}
+              onCloseMacd={() =>
+                updateIndicators({ ...activeSession.indicators, showMacd: false })
+              }
+              onCloseRsi={() =>
+                updateIndicators({ ...activeSession.indicators, showRsi: false })
+              }
               macroEvents={macroEvents}
               calendarEnabled={activeSession.calendarEnabled}
               focusRequest={focusRequest}
@@ -1597,6 +1713,12 @@ export const App: React.FC = () => {
                     'info'
                   );
                 }}
+                onCloseMacd={() =>
+                  updateIndicators({ ...activeSession.indicators, showMacd: false })
+                }
+                onCloseRsi={() =>
+                  updateIndicators({ ...activeSession.indicators, showRsi: false })
+                }
                 macroEvents={macroEvents}
                 calendarEnabled={activeSession.calendarEnabled}
                 focusRequest={focusRequest}

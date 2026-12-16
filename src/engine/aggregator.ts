@@ -148,3 +148,128 @@ export function calculateEMA(candles: Candle[], period: number): LinePoint[] {
   }
   return out;
 }
+
+export interface MacdHistPoint {
+  time: number;
+  value: number;
+  color: string;
+}
+
+export interface MacdSeriesResult {
+  dif: LinePoint[];
+  dea: LinePoint[];
+  hist: MacdHistPoint[];
+}
+
+/**
+ * Standard EMA-based MACD (default 12, 26, 9) matching TradingView / Binance.
+ * Strictly computed from zero-lookahead candles.
+ */
+export function calculateMACD(
+  candles: Candle[],
+  fastPeriod = 12,
+  slowPeriod = 26,
+  signalPeriod = 9
+): MacdSeriesResult {
+  const fast = Math.max(2, Math.round(fastPeriod));
+  const slow = Math.max(fast + 1, Math.round(slowPeriod));
+  const sig = Math.max(2, Math.round(signalPeriod));
+
+  if (candles.length < slow) {
+    return { dif: [], dea: [], hist: [] };
+  }
+
+  const kFast = 2 / (fast + 1);
+  const kSlow = 2 / (slow + 1);
+  const kSig = 2 / (sig + 1);
+
+  // Seed fast EMA at index fast - 1
+  let fastSum = 0;
+  for (let i = 0; i < fast; i++) fastSum += candles[i].close;
+  let emaFast = fastSum / fast;
+  for (let i = fast; i < slow; i++) {
+    emaFast = candles[i].close * kFast + emaFast * (1 - kFast);
+  }
+
+  // Seed slow EMA at index slow - 1
+  let slowSum = 0;
+  for (let i = 0; i < slow; i++) slowSum += candles[i].close;
+  let emaSlow = slowSum / slow;
+
+  const dif: LinePoint[] = [{ time: candles[slow - 1].time, value: emaFast - emaSlow }];
+
+  for (let i = slow; i < candles.length; i++) {
+    emaFast = candles[i].close * kFast + emaFast * (1 - kFast);
+    emaSlow = candles[i].close * kSlow + emaSlow * (1 - kSlow);
+    dif.push({ time: candles[i].time, value: emaFast - emaSlow });
+  }
+
+  const dea: LinePoint[] = [];
+  const hist: MacdHistPoint[] = [];
+
+  if (dif.length >= sig) {
+    let sigSum = 0;
+    for (let i = 0; i < sig; i++) sigSum += dif[i].value;
+    let emaSig = sigSum / sig;
+
+    let prevHist = 0;
+    for (let i = sig - 1; i < dif.length; i++) {
+      if (i > sig - 1) {
+        emaSig = dif[i].value * kSig + emaSig * (1 - kSig);
+      }
+      const hVal = dif[i].value - emaSig;
+      const color =
+        hVal >= 0
+          ? hVal >= prevHist
+            ? 'rgba(0, 208, 132, 0.85)'
+            : 'rgba(0, 208, 132, 0.42)'
+          : hVal <= prevHist
+            ? 'rgba(240, 68, 82, 0.85)'
+            : 'rgba(240, 68, 82, 0.42)';
+      dea.push({ time: dif[i].time, value: emaSig });
+      hist.push({ time: dif[i].time, value: hVal, color });
+      prevHist = hVal;
+    }
+  }
+
+  return { dif, dea, hist };
+}
+
+/**
+ * Standard Wilder-smoothed RSI (default 14) matching TradingView / Binance.
+ * Strictly computed from zero-lookahead candles and bounded to [0, 100].
+ */
+export function calculateRSI(candles: Candle[], period = 14): LinePoint[] {
+  const p = Math.max(2, Math.round(period));
+  if (candles.length <= p) return [];
+
+  let gainSum = 0;
+  let lossSum = 0;
+  for (let i = 1; i <= p; i++) {
+    const diff = candles[i].close - candles[i - 1].close;
+    if (diff >= 0) gainSum += diff;
+    else lossSum -= diff;
+  }
+
+  let avgGain = gainSum / p;
+  let avgLoss = lossSum / p;
+
+  const toRsi = (g: number, l: number) => {
+    if (l === 0) return g === 0 ? 50 : 100;
+    const rs = g / l;
+    return 100 - 100 / (1 + rs);
+  };
+
+  const out: LinePoint[] = [{ time: candles[p].time, value: toRsi(avgGain, avgLoss) }];
+
+  for (let i = p + 1; i < candles.length; i++) {
+    const diff = candles[i].close - candles[i - 1].close;
+    const gain = diff > 0 ? diff : 0;
+    const loss = diff < 0 ? -diff : 0;
+    avgGain = (avgGain * (p - 1) + gain) / p;
+    avgLoss = (avgLoss * (p - 1) + loss) / p;
+    out.push({ time: candles[i].time, value: toRsi(avgGain, avgLoss) });
+  }
+
+  return out;
+}

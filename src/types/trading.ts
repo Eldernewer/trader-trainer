@@ -112,6 +112,12 @@ export interface MaItemConfig {
 export interface IndicatorConfig {
   showVolume: boolean;
   showAxisLabels?: boolean;
+  showMacd?: boolean;
+  macdFast?: number;
+  macdSlow?: number;
+  macdSignal?: number;
+  showRsi?: boolean;
+  rsiPeriod?: number;
   maList: MaItemConfig[];
 }
 

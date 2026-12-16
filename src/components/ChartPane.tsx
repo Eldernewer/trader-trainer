@@ -7,6 +7,7 @@ import {
   ISeriesApi,
   LineStyle,
   Logical,
+  LogicalRange,
   SeriesMarker,
   Time,
   UTCTimestamp,
@@ -17,6 +18,8 @@ import {
   buildTimeframeSeries,
   calculateEMA,
   calculateMA,
+  calculateMACD,
+  calculateRSI,
   getBucketTime,
   lowerBoundTime,
 } from '../engine/aggregator';
@@ -78,6 +81,8 @@ interface ChartPaneProps {
   onModifyLimitOrder?: (orderId: string, newPrice: number) => string | undefined;
   onCancelOrder?: (orderId: string) => void;
   onPrefillOrderFromRR?: (params: RRPrefillParams) => void;
+  onCloseMacd?: () => void;
+  onCloseRsi?: () => void;
   macroEvents: MacroEvent[];
   calendarEnabled: boolean;
   focusRequest?: { time: number; seq: number } | null;
@@ -186,6 +191,8 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   onModifyLimitOrder,
   onCancelOrder,
   onPrefillOrderFromRR,
+  onCloseMacd,
+  onCloseRsi,
   macroEvents,
   calendarEnabled,
   focusRequest,
@@ -201,8 +208,21 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const prevTimeframeRef = useRef<Timeframe | null>(null);
 
+  // Synchronized Sub-Pane Refs (MACD & RSI)
+  const macdContainerRef = useRef<HTMLDivElement | null>(null);
+  const macdChartRef = useRef<IChartApi | null>(null);
+  const macdDifSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const macdDeaSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const macdHistSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+
+  const rsiContainerRef = useRef<HTMLDivElement | null>(null);
+  const rsiChartRef = useRef<IChartApi | null>(null);
+  const rsiSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const syncingRangeRef = useRef<boolean>(false);
+
   const [hoverLegend, setHoverLegend] = useState<HoverLegend | null>(null);
   const [hoverMaValues, setHoverMaValues] = useState<Record<string, number> | null>(null);
+  const [hoverTimeSec, setHoverTimeSec] = useState<number | null>(null);
 
   // Trendline creation state (supports BOTH click-move-click AND press-drag-release!)
   const [draftPoint, setDraftPoint] = useState<DrawingPoint | null>(null);
@@ -241,6 +261,70 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     }
     return map;
   }, [candles, indicators.maList]);
+
+  const showMacd = Boolean(indicators.showMacd);
+  const macdFast = indicators.macdFast ?? 12;
+  const macdSlow = indicators.macdSlow ?? 26;
+  const macdSignal = indicators.macdSignal ?? 9;
+
+  const showRsi = Boolean(indicators.showRsi);
+  const rsiPeriod = indicators.rsiPeriod ?? 14;
+
+  const computedMacd = useMemo(() => {
+    if (!showMacd) return null;
+    return calculateMACD(candles, macdFast, macdSlow, macdSignal);
+  }, [showMacd, candles, macdFast, macdSlow, macdSignal]);
+
+  const computedRsi = useMemo(() => {
+    if (!showRsi) return null;
+    return calculateRSI(candles, rsiPeriod);
+  }, [showRsi, candles, rsiPeriod]);
+
+  const displayedMacd = useMemo(() => {
+    if (!computedMacd) return null;
+    const findVal = (arr: { time: number; value: number }[]): number | null => {
+      if (arr.length === 0) return null;
+      if (hoverTimeSec !== null) {
+        const hit = arr.find((p) => p.time === hoverTimeSec);
+        if (hit) return hit.value;
+      }
+      return arr[arr.length - 1].value;
+    };
+    return {
+      dif: findVal(computedMacd.dif),
+      dea: findVal(computedMacd.dea),
+      hist: findVal(computedMacd.hist),
+    };
+  }, [computedMacd, hoverTimeSec]);
+
+  const displayedRsi = useMemo(() => {
+    if (!computedRsi || computedRsi.length === 0) return null;
+    if (hoverTimeSec !== null) {
+      const hit = computedRsi.find((p) => p.time === hoverTimeSec);
+      if (hit) return hit.value;
+    }
+    return computedRsi[computedRsi.length - 1].value;
+  }, [computedRsi, hoverTimeSec]);
+
+  const syncLogicalRangeFrom = useCallback((source: 'MAIN' | 'MACD' | 'RSI', range: LogicalRange | null) => {
+    if (!range || syncingRangeRef.current) return;
+    syncingRangeRef.current = true;
+    try {
+      if (source !== 'MAIN' && chartRef.current) {
+        chartRef.current.timeScale().setVisibleLogicalRange(range);
+      }
+      if (source !== 'MACD' && macdChartRef.current) {
+        macdChartRef.current.timeScale().setVisibleLogicalRange(range);
+      }
+      if (source !== 'RSI' && rsiChartRef.current) {
+        rsiChartRef.current.timeScale().setVisibleLogicalRange(range);
+      }
+    } catch {
+      // ignore while sub-pane is empty or initializing
+    } finally {
+      syncingRangeRef.current = false;
+    }
+  }, []);
 
   const latestLegend: HoverLegend | null = useMemo(() => {
     if (hoverLegend) return hoverLegend;
@@ -555,6 +639,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       },
       rightPriceScale: {
         borderColor: '#1e2329',
+        minimumWidth: 72,
         scaleMargins: { top: 0.11, bottom: 0.22 },
       },
       timeScale: {
@@ -596,8 +681,10 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       if (!param.time || !param.point) {
         setHoverLegend(null);
         setHoverMaValues(null);
+        setHoverTimeSec(null);
         return;
       }
+      setHoverTimeSec(Number(param.time));
       const data = param.seriesData.get(candleSeries) as
         | { open: number; high: number; low: number; close: number }
         | undefined;
@@ -624,8 +711,9 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       setHoverMaValues(maHovered);
     });
 
-    chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       refreshOverlay();
+      syncLogicalRangeFrom('MAIN', range);
     });
 
     const ro = new ResizeObserver((entries) => {
@@ -649,7 +737,280 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       candleSeriesRef.current = null;
       volumeSeriesRef.current = null;
     };
-  }, [refreshOverlay]);
+  }, [refreshOverlay, syncLogicalRangeFrom]);
+
+  // Show time-axis labels only on the bottom-most visible chart pane (Main, MACD, or RSI)
+  useEffect(() => {
+    chartRef.current?.timeScale().applyOptions({ visible: !showMacd && !showRsi });
+    macdChartRef.current?.timeScale().applyOptions({ visible: showMacd && !showRsi });
+    rsiChartRef.current?.timeScale().applyOptions({ visible: showRsi });
+  }, [showMacd, showRsi]);
+
+  // Initialize synchronized MACD sub-pane when toggled ON
+  useEffect(() => {
+    if (!showMacd) return;
+    const el = macdContainerRef.current;
+    if (!el) return;
+
+    const sub = createChart(el, {
+      width: el.clientWidth,
+      height: el.clientHeight,
+      layout: {
+        background: { type: ColorType.Solid, color: '#090a0c' },
+        textColor: '#8a93a2',
+        fontFamily: "'JetBrains Mono', -apple-system, BlinkMacSystemFont, monospace",
+        fontSize: 10.5,
+      },
+      grid: {
+        vertLines: { color: '#13171d' },
+        horzLines: { color: '#13171d' },
+      },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: '#474d57', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#2b3139' },
+        horzLine: { color: '#474d57', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#2b3139' },
+      },
+      rightPriceScale: {
+        borderColor: '#1e2329',
+        minimumWidth: 72,
+        scaleMargins: { top: 0.16, bottom: 0.12 },
+      },
+      timeScale: {
+        borderColor: '#1e2329',
+        visible: !showRsi,
+        timeVisible: true,
+        secondsVisible: false,
+        rightOffset: 12,
+        barSpacing: 8,
+      },
+    });
+
+    const histSeries = sub.addHistogramSeries({
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    const difSeries = sub.addLineSeries({
+      color: '#38bdf8',
+      lineWidth: 1,
+      priceLineVisible: false,
+      lastValueVisible: true,
+      crosshairMarkerVisible: false,
+    });
+    const deaSeries = sub.addLineSeries({
+      color: '#e5a93c',
+      lineWidth: 1,
+      priceLineVisible: false,
+      lastValueVisible: true,
+      crosshairMarkerVisible: false,
+    });
+
+    macdChartRef.current = sub;
+    macdHistSeriesRef.current = histSeries;
+    macdDifSeriesRef.current = difSeries;
+    macdDeaSeriesRef.current = deaSeries;
+
+    sub.subscribeCrosshairMove((param) => {
+      if (!param.time || !param.point) {
+        setHoverTimeSec(null);
+        return;
+      }
+      setHoverTimeSec(Number(param.time));
+    });
+
+    sub.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      syncLogicalRangeFrom('MACD', range);
+      refreshOverlay();
+    });
+
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width > 0 && height > 0) {
+          sub.applyOptions({ width, height });
+        }
+      }
+    });
+    ro.observe(el);
+
+    return () => {
+      ro.disconnect();
+      sub.remove();
+      macdChartRef.current = null;
+      macdHistSeriesRef.current = null;
+      macdDifSeriesRef.current = null;
+      macdDeaSeriesRef.current = null;
+    };
+  }, [showMacd, syncLogicalRangeFrom, refreshOverlay]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Update MACD data (padded with leading WhitespaceData for 1:1 logical index lock with Main chart)
+  useEffect(() => {
+    if (!showMacd || !computedMacd || !macdChartRef.current) return;
+    const difSeries = macdDifSeriesRef.current;
+    const deaSeries = macdDeaSeriesRef.current;
+    const histSeries = macdHistSeriesRef.current;
+    if (!difSeries || !deaSeries || !histSeries) return;
+
+    const difMap = new Map(computedMacd.dif.map((p) => [p.time, p.value]));
+    const deaMap = new Map(computedMacd.dea.map((p) => [p.time, p.value]));
+    const histMap = new Map(computedMacd.hist.map((p) => [p.time, p]));
+
+    difSeries.setData(
+      candles.map((c) => {
+        const v = difMap.get(c.time);
+        return v !== undefined
+          ? { time: c.time as UTCTimestamp, value: v }
+          : { time: c.time as UTCTimestamp };
+      })
+    );
+    deaSeries.setData(
+      candles.map((c) => {
+        const v = deaMap.get(c.time);
+        return v !== undefined
+          ? { time: c.time as UTCTimestamp, value: v }
+          : { time: c.time as UTCTimestamp };
+      })
+    );
+    histSeries.setData(
+      candles.map((c) => {
+        const h = histMap.get(c.time);
+        return h !== undefined
+          ? { time: c.time as UTCTimestamp, value: h.value, color: h.color }
+          : { time: c.time as UTCTimestamp };
+      })
+    );
+
+    const mainRange = chartRef.current?.timeScale().getVisibleLogicalRange() ?? null;
+    if (mainRange) {
+      syncLogicalRangeFrom('MAIN', mainRange);
+    }
+  }, [showMacd, computedMacd, candles, syncLogicalRangeFrom]);
+
+  // Initialize synchronized RSI sub-pane when toggled ON
+  useEffect(() => {
+    if (!showRsi) return;
+    const el = rsiContainerRef.current;
+    if (!el) return;
+
+    const sub = createChart(el, {
+      width: el.clientWidth,
+      height: el.clientHeight,
+      layout: {
+        background: { type: ColorType.Solid, color: '#090a0c' },
+        textColor: '#8a93a2',
+        fontFamily: "'JetBrains Mono', -apple-system, BlinkMacSystemFont, monospace",
+        fontSize: 10.5,
+      },
+      grid: {
+        vertLines: { color: '#13171d' },
+        horzLines: { color: '#13171d' },
+      },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: '#474d57', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#2b3139' },
+        horzLine: { color: '#474d57', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#2b3139' },
+      },
+      rightPriceScale: {
+        borderColor: '#1e2329',
+        minimumWidth: 72,
+        scaleMargins: { top: 0.14, bottom: 0.12 },
+      },
+      timeScale: {
+        borderColor: '#1e2329',
+        visible: true,
+        timeVisible: true,
+        secondsVisible: false,
+        rightOffset: 12,
+        barSpacing: 8,
+      },
+    });
+
+    const rsiSeries = sub.addLineSeries({
+      color: '#a855f7',
+      lineWidth: 2,
+      priceLineVisible: false,
+      lastValueVisible: true,
+      crosshairMarkerVisible: false,
+      autoscaleInfoProvider: () => ({
+        priceRange: { minValue: 10, maxValue: 90 },
+      }),
+    });
+
+    rsiSeries.createPriceLine({
+      price: 70,
+      color: 'rgba(240, 68, 82, 0.5)',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: '',
+    });
+    rsiSeries.createPriceLine({
+      price: 50,
+      color: 'rgba(148, 163, 184, 0.25)',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dotted,
+      axisLabelVisible: false,
+      title: '',
+    });
+    rsiSeries.createPriceLine({
+      price: 30,
+      color: 'rgba(0, 208, 132, 0.5)',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: '',
+    });
+
+    rsiChartRef.current = sub;
+    rsiSeriesRef.current = rsiSeries;
+
+    sub.subscribeCrosshairMove((param) => {
+      if (!param.time || !param.point) {
+        setHoverTimeSec(null);
+        return;
+      }
+      setHoverTimeSec(Number(param.time));
+    });
+
+    sub.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      syncLogicalRangeFrom('RSI', range);
+      refreshOverlay();
+    });
+
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width > 0 && height > 0) {
+          sub.applyOptions({ width, height });
+        }
+      }
+    });
+    ro.observe(el);
+
+    return () => {
+      ro.disconnect();
+      sub.remove();
+      rsiChartRef.current = null;
+      rsiSeriesRef.current = null;
+    };
+  }, [showRsi, syncLogicalRangeFrom, refreshOverlay]);
+
+  // Update RSI data (padded with leading WhitespaceData for 1:1 logical index lock with Main chart)
+  useEffect(() => {
+    if (!showRsi || !computedRsi || !rsiSeriesRef.current) return;
+    const rsiMap = new Map(computedRsi.map((p) => [p.time, p.value]));
+    rsiSeriesRef.current.setData(
+      candles.map((c) => {
+        const v = rsiMap.get(c.time);
+        return v !== undefined
+          ? { time: c.time as UTCTimestamp, value: v }
+          : { time: c.time as UTCTimestamp };
+      })
+    );
+    const mainRange = chartRef.current?.timeScale().getVisibleLogicalRange() ?? null;
+    if (mainRange) {
+      syncLogicalRangeFrom('MAIN', mainRange);
+    }
+  }, [showRsi, computedRsi, candles, syncLogicalRangeFrom]);
 
   // Update Candlestick, Volume, and MA/EMA data
   useEffect(() => {
@@ -2231,6 +2592,80 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
           </div>
         )}
       </div>
+
+      {/* Synchronized Optional MACD Sub-Pane */}
+      {showMacd && (
+        <div className="indicator-subpane indicator-subpane-macd">
+          <div className="subpane-legend">
+            <span className="subpane-title">
+              MACD({macdFast},{macdSlow},{macdSignal})
+            </span>
+            <span style={{ color: '#38bdf8' }}>
+              DIF:{' '}
+              <b>
+                {displayedMacd?.dif !== null && displayedMacd?.dif !== undefined
+                  ? displayedMacd.dif.toFixed(2)
+                  : '--'}
+              </b>
+            </span>
+            <span style={{ color: '#e5a93c' }}>
+              DEA:{' '}
+              <b>
+                {displayedMacd?.dea !== null && displayedMacd?.dea !== undefined
+                  ? displayedMacd.dea.toFixed(2)
+                  : '--'}
+              </b>
+            </span>
+            <span
+              className={
+                (displayedMacd?.hist ?? 0) >= 0 ? 'text-up' : 'text-down'
+              }
+            >
+              HIST:{' '}
+              <b>
+                {displayedMacd?.hist !== null && displayedMacd?.hist !== undefined
+                  ? displayedMacd.hist.toFixed(2)
+                  : '--'}
+              </b>
+            </span>
+            {onCloseMacd && (
+              <button
+                type="button"
+                className="subpane-close-btn"
+                onClick={onCloseMacd}
+                title={tr('关闭 MACD 副图', 'Hide MACD')}
+              >
+                ×
+              </button>
+            )}
+          </div>
+          <div ref={macdContainerRef} className="subpane-chart-host" />
+        </div>
+      )}
+
+      {/* Synchronized Optional RSI Sub-Pane */}
+      {showRsi && (
+        <div className="indicator-subpane indicator-subpane-rsi">
+          <div className="subpane-legend">
+            <span className="subpane-title">RSI({rsiPeriod})</span>
+            <span style={{ color: '#a855f7' }}>
+              <b>{displayedRsi !== null ? displayedRsi.toFixed(2) : '--'}</b>
+            </span>
+            <span className="subpane-ref-hint">70 / 30</span>
+            {onCloseRsi && (
+              <button
+                type="button"
+                className="subpane-close-btn"
+                onClick={onCloseRsi}
+                title={tr('关闭 RSI 副图', 'Hide RSI')}
+              >
+                ×
+              </button>
+            )}
+          </div>
+          <div ref={rsiContainerRef} className="subpane-chart-host" />
+        </div>
+      )}
     </div>
   );
 };

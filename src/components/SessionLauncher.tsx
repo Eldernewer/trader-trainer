@@ -187,6 +187,24 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
             <span className="mono-spec">1M ENGINE</span>
           </div>
           <div className="swiss-header-actions">
+            <a
+              href="https://t.me/+XWix2AWuj2E3YzE1"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="swiss-tg-btn"
+              title={tr('加入 Telegram 交易员交流群', 'Join Telegram Community')}
+              aria-label={tr('加入 Telegram 交易员交流群', 'Join Telegram Community')}
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M21.944 4.21a1.2 1.2 0 0 0-1.26-.21L2.78 11.15a1.2 1.2 0 0 0 .08 2.26l4.46 1.46 1.72 5.41a1.1 1.1 0 0 0 1.84.45l2.58-2.55 4.49 3.31a1.25 1.25 0 0 0 1.97-.74l2.43-15.27a1.2 1.2 0 0 0-.406-1.27ZM9.74 14.37l-.38 3.63-1.15-3.61 9.57-6.37-8.04 6.35Z" />
+              </svg>
+            </a>
             <div className="swiss-lang-switch" role="group" aria-label="Language">
               <button
                 type="button"
