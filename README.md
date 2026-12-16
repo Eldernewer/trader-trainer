@@ -11,7 +11,7 @@
 
 [![Live EN](https://img.shields.io/badge/LIVE_TERMINAL-EN-F2F4F7?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/en)
 [![Live ZH](https://img.shields.io/badge/在线体验-中文版-00D084?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/zh)
-[![Release](https://img.shields.io/badge/VERSION-v0.2.1-1E232D?style=flat-square&labelColor=090A0C)](https://github.com/swen-chan/trader-trainer/releases)
+[![Release](https://img.shields.io/badge/VERSION-v0.3.0-1E232D?style=flat-square&labelColor=090A0C)](https://github.com/swen-chan/trader-trainer/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/swen-chan/trader-trainer/ci.yml?style=flat-square&label=CI&labelColor=090A0C&color=00D084)](https://github.com/swen-chan/trader-trainer/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-1E232D?style=flat-square&labelColor=090A0C)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1E232D?style=flat-square&labelColor=090A0C)](./LICENSE)
@@ -39,7 +39,7 @@ A zero-lookahead historical market replay workbench supporting **Bitcoin (`BTCUS
 
 Most charting replay tools only let you scrub candles without realistic margin and order execution, while exchange testnets force you to wait in real time. **Trader Trainer** bridges the gap:
 
-| Capability | Trader Trainer (`v0.2.1`) | TradingView Bar Replay | Generic Paper Simulators |
+| Capability | Trader Trainer (`v0.3.0`) | TradingView Bar Replay | Generic Paper Simulators |
 | :--- | :---: | :---: | :---: |
 | **Multi-Asset 1m Zero-Lookahead (`BTC` / `Gold` / `Nasdaq 100`)** | Yes | Paid Tier | Rare |
 | **Isolated & Cross Margin (`1x`–`100x`) + `USD ↔ Base` Sizing** | Yes | No | Partial |
@@ -58,7 +58,7 @@ Most charting replay tools only let you scrub candles without realistic margin a
 - **Crypto (`BTCUSDT`)**: Real historical Binance `1m` klines (24/7 continuous).
 - **Spot Gold (`XAUUSD`) & Nasdaq 100 (`US100`)**: Institutional Dukascopy `1m / 1h / 1d` historical feeds decoded via Edge-cached Serverless proxy + IndexedDB day-chunk cache.
 - Dynamically synthesizes live unclosed `5m`, `15m`, `1h`, `4h`, `1d`, and `1w` (Monday 00:00 UTC aligned) candles with strict anti-lookahead guarantees.
-- Supports **Single & Dual Split-Screen** synchronized charts and customizable `EMA(X) / MA(X)` periods & colors (`EMA 7/25/99` default).
+- Supports **Single & Dual Split-Screen** synchronized charts, customizable `EMA(X) / MA(X)` periods & colors (`EMA 7/25/99` default), and vertically resizable **Volume**, **MACD (12, 26, 9)**, and **RSI (14)** sub-panes (MACD/RSI optional, OFF by default).
 
 ### 2. TradingView-Grade On-Chart Interaction & Drawing Tools
 - **Draggable On-Chart Order & TP/SL Pills**: Drag `TP`, `SL`, opening Limit Orders, and Reduce-Only Limit Close orders vertically on the chart with live PnL preview, automatic validation/snap-back, and one-click `×` cancel/clear.

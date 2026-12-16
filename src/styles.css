@@ -6725,3 +6725,58 @@ input {
 .subpane-close-btn:hover {
   color: var(--down-red);
 }
+
+/* Minimalist Swiss Precision Creator Footer */
+.swiss-footer {
+  border-top: 1px solid var(--border-subtle);
+  margin-top: auto;
+  padding: 18px 24px 26px;
+}
+
+.swiss-footer-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.swiss-footer-credit {
+  letter-spacing: 0.02em;
+}
+
+.swiss-footer-links {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.swiss-footer-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color 0.14s ease;
+}
+
+.swiss-footer-links a:hover {
+  color: #f2f4f7;
+}
+
+@media (max-width: 900px) {
+  .swiss-footer {
+    padding: 16px 14px 24px;
+  }
+  .swiss-footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+}

@@ -11,7 +11,7 @@
 
 [![Live ZH](https://img.shields.io/badge/在线体验-中文版-00D084?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/zh)
 [![Live EN](https://img.shields.io/badge/LIVE_TERMINAL-EN-F2F4F7?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/en)
-[![Release](https://img.shields.io/badge/VERSION-v0.2.1-1E232D?style=flat-square&labelColor=090A0C)](https://github.com/swen-chan/trader-trainer/releases)
+[![Release](https://img.shields.io/badge/VERSION-v0.3.0-1E232D?style=flat-square&labelColor=090A0C)](https://github.com/swen-chan/trader-trainer/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/swen-chan/trader-trainer/ci.yml?style=flat-square&label=CI&labelColor=090A0C&color=00D084)](https://github.com/swen-chan/trader-trainer/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-1E232D?style=flat-square&labelColor=090A0C)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1E232D?style=flat-square&labelColor=090A0C)](./LICENSE)
@@ -39,7 +39,7 @@
 
 市面上虽然有 TradingView 回放或各类模拟盘工具，但用下来总有割裂感：看图工具往往缺少完整的保证金撮合与风控交互，而交易所模拟盘只能按实时行情干等。**Trader Trainer** 把真实历史行情推演、合约撮合、周末跳空、宏观环境与严谨复盘整合成了一套纯正的训练工作台：
 
-| 核心能力 | Trader Trainer (`v0.2.1`) | TradingView Bar Replay | 常见模拟交易工具 |
+| 核心能力 | Trader Trainer (`v0.3.0`) | TradingView Bar Replay | 常见模拟交易工具 |
 | :--- | :---: | :---: | :---: |
 | **多标的 1m 零剧透合成（`BTC` / `黄金` / `纳指 100`）** | 支持 | 需付费会员 | 极少支持 |
 | **逐仓 / 全仓 + `1x`–`100x` 非等比杠杆 + `USD ↔ 份数` 切换** | 支持 | 不支持 | 部分支持 |
@@ -58,7 +58,7 @@
 - **比特币永续（`BTCUSDT`）**：拉取 Binance 真实 `1m` 历史明细（7×24h 连续行情）。
 - **现货黄金（`XAUUSD`）与纳斯达克 100（`US100`）**：通过云端 Edge 缓存代理实时解码 Dukascopy 机构级 `1m / 1h / 1d` 历史源 + 浏览器 IndexedDB 按日缓存。
 - 动态合成 `5m / 15m / 1h / 4h / 1d / 1w`（严格对齐周一 00:00 UTC）未收盘 K 线跳动，绝不提前泄露未来数据。
-- 支持**单图 / 左右双图同步分屏**与自定义任意 `EMA(X) / MA(X)` 周期与颜色（默认 `EMA 7 / 25 / 99`）。
+- 支持**单图 / 左右双图同步分屏**、自定义任意 `EMA(X) / MA(X)` 周期与颜色（默认 `EMA 7 / 25 / 99`），以及可上下自由拖拽调高的 **成交量（VOL）**、可选开启的 **MACD (12, 26, 9)** 与 **RSI (14)** 同步副图指标。
 
 ### 2. TradingView 手感的图上交易交互与画图工具
 - **图上可拖拽订单 / 止盈止损标签**：持仓、止盈（`TP`）、止损（`SL`）、限价开仓单与只减仓限价平仓单直接在图上价格线旁显示实时/预估盈亏，支持**按住上下拖动改价**（越界自动拦截回弹）与**一键 `×` 撤单/清除**。

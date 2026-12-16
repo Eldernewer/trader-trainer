@@ -2,6 +2,21 @@
 
 All notable changes to **Trader Trainer** will be documented in this file.
 
+## [0.3.0] - 2026-12-17
+
+Synchronized resizable oscillator sub-panes (**Volume**, **MACD**, **RSI**), community Telegram integration, Creator footer, and production API security hardening.
+
+### Added
+- **Optional MACD & RSI Sub-Panes (OFF by default)**:
+  - Toggle `MACD (12, 26, 9)` (DIF, DEA, dynamic expanding/contracting histogram) and Wilder-smoothed `RSI (14)` (`70 / 50 / 30` reference levels) inside the **Indicators** toolbar menu with customizable periods and persisted preferences.
+  - Strictly zero-lookahead calculations synchronized 1:1 with the main candlestick chart (pixel-locked right price scales & bidirectional zoom/scroll sync).
+- **Vertically Draggable Sub-Pane Heights (Volume, MACD & RSI)**:
+  - Upgraded **Volume (VOL)** into its own synchronized sub-pane alongside **MACD** and **RSI**; every sub-pane features a draggable top border (`ns-resize`, touch-supported, double-click to reset) with persisted heights in `localStorage`.
+- **Telegram Community & Creator Footer**:
+  - Added header Telegram Group link on the launcher plus a minimalist Swiss Precision footer (`Built by Swen` · X `@SwenChan` · GitHub · Telegram `@redemptionandy` & Community Group).
+- **Production API Hardening**:
+  - Locked `/api/market-data` and `POST /api/leaderboard` to same-origin requests, added persistent Neon Postgres rate limiting (`2 submissions / min / IP`), row-count capping (`500` entries), and hardened `.gitignore` + README disclaimers.
+
 ## [0.2.1] - 2026-12-16
 
 ### Improved
