@@ -285,7 +285,7 @@ describe('Perpetual futures matching engine', () => {
   it('validates, deduplicates, and ranks custom-username submissions on the Vercel leaderboard API', async () => {
     const req1 = new Request('http://localhost/api/leaderboard', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.1' },
       body: JSON.stringify({
         id: 'ses_lb_1',
         username: 'CalmTrader',
@@ -308,7 +308,7 @@ describe('Perpetual futures matching engine', () => {
 
     const req2 = new Request('http://localhost/api/leaderboard', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.2' },
       body: JSON.stringify({
         id: 'ses_lb_2',
         username: 'HighRiskYolo',
@@ -516,7 +516,7 @@ describe('Perpetual futures matching engine', () => {
   it('filters global leaderboard entries by asset symbol (BTCUSDT / XAUUSD / US100)', async () => {
     const goldReq = new Request('http://localhost/api/leaderboard', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.3' },
       body: JSON.stringify({
         id: 'ses_lb_gold_1',
         username: 'GoldBug',
@@ -576,13 +576,14 @@ describe('Perpetual futures matching engine', () => {
     );
     expect(curlPost.status).toBe(403);
 
-    // 4. Same-origin spam score (+9999% return) must return 400
+    // 4. Same-origin absurd overflow score (>1,000,000% return) must return 400
     const spamScore = await leaderboardPOST(
       new Request('https://tradertrain.vercel.app/api/leaderboard', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Origin: 'https://tradertrain.vercel.app',
+          'x-forwarded-for': '10.0.0.4',
         },
         body: JSON.stringify({
           id: 'ses_bad_3',
@@ -591,8 +592,8 @@ describe('Perpetual futures matching engine', () => {
           mode: 'RANDOM',
           sessionLabel: 'Fake',
           durationDays: 7,
-          returnPct: 9999,
-          netPnl: 999900,
+          returnPct: 2000000,
+          netPnl: 200000000,
           maxDrawdownPct: 0.1,
           winRatePct: 100,
           payoffRatio: 50,
@@ -602,5 +603,36 @@ describe('Perpetual futures matching engine', () => {
       })
     );
     expect(spamScore.status).toBe(400);
+
+    // 5. Same IP submitting >2 times within 1 minute must be rate-limited (429)
+    const makeSameIpReq = (idx: number) =>
+      leaderboardPOST(
+        new Request('https://tradertrain.vercel.app/api/leaderboard', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://tradertrain.vercel.app',
+            'x-forwarded-for': '10.0.0.99',
+          },
+          body: JSON.stringify({
+            id: `ses_rl_${idx}`,
+            username: 'SpeedTrader',
+            symbol: 'BTCUSDT',
+            mode: 'RANDOM',
+            sessionLabel: '7D',
+            durationDays: 7,
+            returnPct: 5000,
+            netPnl: 500000,
+            maxDrawdownPct: 12,
+            winRatePct: 60,
+            payoffRatio: 2.5,
+            closedTradeCount: 10,
+            totalExecutions: 20,
+          }),
+        })
+      );
+    expect((await makeSameIpReq(1)).status).toBe(200);
+    expect((await makeSameIpReq(2)).status).toBe(200);
+    expect((await makeSameIpReq(3)).status).toBe(429);
   });
 });

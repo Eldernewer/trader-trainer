@@ -375,7 +375,7 @@ async function checkRateLimit(ip: string): Promise<boolean> {
           END
         RETURNING count
       `) as Record<string, unknown>[];
-      return Number(rows[0]?.count ?? 1) <= 10;
+      return Number(rows[0]?.count ?? 1) <= 2;
     } catch {
       // Fallback to memory rate limit if DB hiccups
     }
@@ -388,7 +388,7 @@ async function checkRateLimit(ip: string): Promise<boolean> {
     if (count === 1) {
       await redisCommand(redis, ['EXPIRE', key, 60]);
     }
-    return count <= 10;
+    return count <= 2;
   }
   const now = Date.now();
   const existing = memoryRateLimits.get(ip);
@@ -397,7 +397,7 @@ async function checkRateLimit(ip: string): Promise<boolean> {
     return true;
   }
   existing.count += 1;
-  return existing.count <= 15;
+  return existing.count <= 2;
 }
 
 function isSameOriginPost(request: Request): boolean {
@@ -505,16 +505,16 @@ export async function POST(request: Request): Promise<Response> {
       : 0;
     const durationDays = Math.min(35, Math.max(1, Math.round(Number(body.durationDays) || 7)));
 
-    if (!Number.isFinite(totalExecutions) || totalExecutions < 1 || totalExecutions > 2000) {
-      return jsonResponse({ ok: false, error: '成交笔数无效（需在 1~2000 之间）' }, 400);
+    if (!Number.isFinite(totalExecutions) || totalExecutions < 1 || totalExecutions > 50000) {
+      return jsonResponse({ ok: false, error: '成交笔数无效（需在 1~50,000 之间）' }, 400);
     }
     if (!Number.isFinite(closedTradeCount) || closedTradeCount < 0 || closedTradeCount > totalExecutions) {
       return jsonResponse({ ok: false, error: '平仓笔数异常' }, 400);
     }
-    if (!Number.isFinite(returnPct) || returnPct < -100 || returnPct > 2000) {
+    if (!Number.isFinite(returnPct) || returnPct < -100 || returnPct > 1000000) {
       return jsonResponse({ ok: false, error: '收益率数值超出合理范围' }, 400);
     }
-    if (!Number.isFinite(netPnl) || Math.abs(netPnl) > 500000) {
+    if (!Number.isFinite(netPnl) || netPnl < -100000 || netPnl > 100000000) {
       return jsonResponse({ ok: false, error: '净盈亏数值超出合理范围' }, 400);
     }
     if (!Number.isFinite(maxDrawdownPct) || maxDrawdownPct < 0 || maxDrawdownPct > 100) {
