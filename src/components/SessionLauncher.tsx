@@ -554,7 +554,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
       <footer className="swiss-footer">
         <div className="swiss-footer-inner">
           <span className="swiss-footer-credit">
-            {tr('由 Swen 打造', 'Built by Swen')} · Trader Trainer v0.3.0
+            by Swen · Trader Trainer v0.3.0
           </span>
           <div className="swiss-footer-links">
             <a
