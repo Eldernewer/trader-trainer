@@ -11,7 +11,7 @@ import {
 import { SCENARIO_PRESETS } from '../data/scenarios';
 import { ALL_SYMBOLS } from '../data/assets';
 import { useI18n } from '../i18n/I18nContext';
-import { formatPct, formatShortUTC } from '../utils/format';
+import { formatLocalFull, formatLocalShort, formatPct } from '../utils/format';
 
 interface LeaderboardModalProps {
   highlightSessionId?: string;
@@ -248,8 +248,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                         {lang === 'en' ? `${item.closedTradeCount}` : `${item.closedTradeCount}笔`})
                       </td>
                       <td>{item.payoffRatio > 0 ? `${item.payoffRatio.toFixed(2)}:1` : '--'}</td>
-                      <td className="lb-time-cell">
-                        {formatShortUTC(Math.floor(item.submittedAt / 1000))}
+                      <td className="lb-time-cell" title={formatLocalFull(item.submittedAt)}>
+                        {formatLocalShort(item.submittedAt)}
                       </td>
                     </tr>
                   );

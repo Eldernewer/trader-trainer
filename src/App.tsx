@@ -10,6 +10,7 @@ import {
   Columns,
   FastForward,
   Flag,
+  Info,
   Layers,
   Minus,
   MousePointer,
@@ -869,6 +870,22 @@ export const App: React.FC = () => {
             </div>
             <div className="clock-row">
               <span>{formatUTC(effectiveClock)}</span>
+              <span
+                className="utc-info-trigger"
+                tabIndex={0}
+                aria-label={tr(
+                  '历史行情时间采用 UTC（格林威治标准时间）',
+                  'Historical market replay uses UTC (Greenwich Mean Time)'
+                )}
+              >
+                <Info size={11} />
+                <span className="utc-info-tooltip" role="tooltip">
+                  {tr(
+                    '历史行情与 K 线统一采用 UTC（格林威治标准时间），与交易所日线 00:00 收线保持一致。',
+                    'Historical candles & replay clock use UTC (Greenwich Mean Time), aligned with exchange daily closes.'
+                  )}
+                </span>
+              </span>
               <span className="progress-inline">({progressPct.toFixed(1)}%)</span>
             </div>
           </div>

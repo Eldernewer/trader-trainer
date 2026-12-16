@@ -35,6 +35,36 @@ export function formatShortUTC(timestampSec: number): string {
   return `${mm}-${dd} ${hh}:${min}`;
 }
 
+export function formatLocalShort(timestampMs: number): string {
+  const d = new Date(timestampMs);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${mm}-${dd} ${hh}:${min}`;
+}
+
+export function formatLocalFull(timestampMs: number): string {
+  const d = new Date(timestampMs);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  const offsetMin = -d.getTimezoneOffset();
+  const sign = offsetMin >= 0 ? '+' : '-';
+  const absMin = Math.abs(offsetMin);
+  const offH = Math.floor(absMin / 60);
+  const offM = absMin % 60;
+  const tzLabel =
+    offsetMin === 0
+      ? 'UTC'
+      : offM === 0
+        ? `UTC${sign}${offH}`
+        : `UTC${sign}${offH}:${String(offM).padStart(2, '0')}`;
+  return `${yyyy}-${mm}-${dd} ${hh}:${min} (${tzLabel})`;
+}
+
 export function formatPrice(price: number): string {
   if (!Number.isFinite(price)) return '0.0';
   return price.toLocaleString('en-US', {

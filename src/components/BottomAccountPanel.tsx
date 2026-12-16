@@ -315,7 +315,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
               <table className="terminal-table">
                 <thead>
                   <tr>
-                    <th>{tr('挂单时间', 'Time')}</th>
+                    <th>{tr('挂单时间 (UTC)', 'Time (UTC)')}</th>
                     <th>{tr('委托类型 / 方向', 'Type / Side')}</th>
                     <th>{tr('委托价格', 'Price')}</th>
                     <th>{tr(`数量 (${assetSpec.baseUnit})`, `Size (${assetSpec.baseUnit})`)}</th>
