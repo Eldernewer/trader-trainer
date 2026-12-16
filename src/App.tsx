@@ -1622,6 +1622,9 @@ export const App: React.FC = () => {
                   'info'
                 );
               }}
+              onCloseVolume={() =>
+                updateIndicators({ ...activeSession.indicators, showVolume: false })
+              }
               onCloseMacd={() =>
                 updateIndicators({ ...activeSession.indicators, showMacd: false })
               }
@@ -1713,6 +1716,9 @@ export const App: React.FC = () => {
                     'info'
                   );
                 }}
+                onCloseVolume={() =>
+                  updateIndicators({ ...activeSession.indicators, showVolume: false })
+                }
                 onCloseMacd={() =>
                   updateIndicators({ ...activeSession.indicators, showMacd: false })
                 }
