@@ -2,6 +2,19 @@
 
 All notable changes to **Trader Trainer** will be documented in this file.
 
+## [0.3.2] - 2026-12-18
+
+Added **FTSE China A50 (`CN50`)** market replay with 4 classic China A-share historic campaigns, plus a **two-layer market-scoped Breaking News Wire** with 20+ China historical events.
+
+### Added
+- **FTSE China A50 (`CN50`) Multi-Asset Support**:
+  - Wired Dukascopy `CHIIDXUSD` (`1m / 1h / 1d`, 2017–present, USD-denominated) through `/api/market-data` with Edge CDN immutable caching, automatic point-divisor calibration, weekday break handling & weekend gap execution, and full `CN50` leaderboard filtering + battle-card hashtags.
+  - Upgraded the launcher selector to a balanced **5-column responsive grid** (`BTCUSDT · XAUUSD · US100 · US500 · CN50`).
+  - Added **4 China A50 Historic Campaigns**: `2020 COVID Panic & Post-Holiday V-Reversal`, `2021 Core Blue-Chip Blow-Off Top`, `2022 Oct Capitulation & Sentiment Bottom`, and `2024 924 Policy Short Squeeze & Whiplash` (bringing total campaigns to **24**).
+- **Two-Layer Market-Scoped Breaking News Wire**:
+  - Upgraded `newsWire.ts` with a **Global Macro Layer** (shared across all 5 markets: Fed, tariffs, geopolitics, SVB, Yen carry unwind, DeepSeek, 924 global stimulus) + **Market-Scoped Layer** (`scopes` tagging per asset so China policy, crypto-only events, US tech headlines, and Gold central bank flows never cross-contaminate).
+  - Added 20+ curated bilingual China A-share & PBOC historical events (`2020–2025`) plus era-authentic `CN50` and `XAUUSD` rolling wire templates.
+
 ## [0.3.1] - 2026-12-18
 
 Added **S&P 500 (`US500 / SPY`)** market replay with 4 classic historic campaigns, plus local-timezone leaderboard timestamps and a subtle UTC hover hint.
