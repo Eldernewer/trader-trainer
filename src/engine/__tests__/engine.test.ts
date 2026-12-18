@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildTimeframeSeries, calculateMACD, calculateRSI, getBucketTime } from '../aggregator';
+import { buildTradeTrajectories } from '../tradeTrajectories';
 import {
   findUpcomingWeekendClose,
   isFridayPreWeekendWindow,
@@ -756,5 +757,71 @@ describe('Perpetual futures matching engine', () => {
     expect(macdDown.dif[macdDown.dif.length - 1].value).toBeLessThan(0);
     expect(rsiDown.every((p) => p.value >= 0 && p.value <= 100)).toBe(true);
     expect(rsiDown[rsiDown.length - 1].value).toBeLessThan(35);
+  });
+
+  it('pairs entry, staggered adds, partial closes, and TP/SL closes into TradeTrajectories', () => {
+    const t0 = 1700000000;
+    const traj = buildTradeTrajectories([
+      {
+        id: 't1',
+        time: t0,
+        action: 'OPEN',
+        side: 'LONG',
+        price: 100,
+        size: 1,
+        fee: 0.05,
+        grossPnl: 0,
+        realizedPnl: 0,
+        balanceAfter: 9999.95,
+      },
+      {
+        id: 't2',
+        time: t0 + 600,
+        action: 'ADD',
+        side: 'LONG',
+        price: 120,
+        size: 1,
+        fee: 0.06,
+        grossPnl: 0,
+        realizedPnl: 0,
+        balanceAfter: 9999.89,
+      },
+      {
+        id: 't3',
+        time: t0 + 1200,
+        action: 'PARTIAL_CLOSE',
+        side: 'SHORT',
+        price: 130,
+        size: 0.5,
+        fee: 0.03,
+        grossPnl: 10,
+        realizedPnl: 9.97,
+        balanceAfter: 10009.86,
+      },
+      {
+        id: 't4',
+        time: t0 + 1800,
+        action: 'TP',
+        side: 'SHORT',
+        price: 140,
+        size: 1.5,
+        fee: 0.1,
+        grossPnl: 45,
+        realizedPnl: 44.9,
+        balanceAfter: 10054.76,
+      },
+    ]);
+
+    expect(traj).toHaveLength(2);
+    // Weighted avg entry = (100 + 120) / 2 = 110
+    expect(traj[0].entryPrice).toBe(110);
+    expect(traj[0].exitPrice).toBe(130);
+    expect(traj[0].action).toBe('PARTIAL_CLOSE');
+    expect(traj[0].netPnl).toBeCloseTo(9.97, 2);
+
+    expect(traj[1].entryPrice).toBe(110);
+    expect(traj[1].exitPrice).toBe(140);
+    expect(traj[1].action).toBe('TP');
+    expect(traj[1].netPnl).toBeCloseTo(44.9, 2);
   });
 });

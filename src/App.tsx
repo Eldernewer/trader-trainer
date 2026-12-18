@@ -3,7 +3,6 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
-  ArrowUpDown,
   Bell,
   Calendar,
   CheckSquare,
@@ -12,8 +11,6 @@ import {
   Flag,
   Info,
   Layers,
-  Minus,
-  MousePointer,
   Pause,
   Play,
   Plus,
@@ -21,13 +18,12 @@ import {
   Settings2,
   SkipForward,
   Square,
-  Trash2,
-  TrendingUp,
   X,
 } from 'lucide-react';
 import { BottomAccountPanel } from './components/BottomAccountPanel';
 import { BrandLogo } from './components/BrandLogo';
 import { ChartPane, DrawingToolMode, RRPrefillParams } from './components/ChartPane';
+import { DrawingToolbar } from './components/DrawingToolbar';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { MacroInspectorModal } from './components/MacroInspectorModal';
 import { MobileMacroNewsBanners } from './components/MobileMacroNewsBanners';
@@ -36,6 +32,7 @@ import { SessionLauncher } from './components/SessionLauncher';
 import { SettlementModal } from './components/SettlementModal';
 import { MarketDataset, loadMarketDataset } from './data/binanceService';
 import { formatAssetPrice, getAssetSpec, normalizeSymbol } from './data/assets';
+import { buildTradeTrajectories } from './engine/tradeTrajectories';
 import { MacroModalViewId } from './components/MacroMonitorWidget';
 import {
   COLOR_SWATCHES,
@@ -100,7 +97,8 @@ export const App: React.FC = () => {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(15);
   const [drawingTool, setDrawingTool] = useState<DrawingToolMode>('CURSOR');
-  const [openPopover, setOpenPopover] = useState<'TF' | 'IND' | 'AUTOPAUSE' | 'RR' | null>(null);
+  const [showTradeTrajectories, setShowTradeTrajectories] = useState<boolean>(true);
+  const [openPopover, setOpenPopover] = useState<'TF' | 'IND' | 'AUTOPAUSE' | null>(null);
   const [prefillOrder, setPrefillOrder] = useState<OrderPrefillRequest | null>(null);
   const [weekendPause, setWeekendPause] = useState<{
     closeTime: number;
@@ -1310,87 +1308,6 @@ export const App: React.FC = () => {
 
           <span className="toolbar-divider" />
 
-          {/* Drawing Tools */}
-          <button
-            className={`tool-btn ${drawingTool === 'CURSOR' ? 'active' : ''}`}
-            onClick={() => setDrawingTool('CURSOR')}
-            title={tr('常规看盘指针', 'Cursor')}
-          >
-            <MousePointer size={13} />
-          </button>
-          <button
-            className={`tool-btn ${drawingTool === 'HLINE' ? 'active' : ''}`}
-            onClick={() => setDrawingTool(drawingTool === 'HLINE' ? 'CURSOR' : 'HLINE')}
-            title={tr('绘制水平支撑/阻力线', 'Draw horizontal S/R line')}
-          >
-            <Minus size={13} /> {tr('支撑线', 'S/R')}
-          </button>
-          <button
-            className={`tool-btn ${drawingTool === 'ALERT_LINE' ? 'active' : ''}`}
-            onClick={() => setDrawingTool(drawingTool === 'ALERT_LINE' ? 'CURSOR' : 'ALERT_LINE')}
-            title={tr('放置价格预警线（触及自动暂停）', 'Place price alert line (auto-pauses)')}
-          >
-            <Bell size={13} /> {tr('预警线', 'Alert')}
-          </button>
-          <button
-            className={`tool-btn ${drawingTool === 'TRENDLINE' ? 'active' : ''}`}
-            onClick={() => setDrawingTool(drawingTool === 'TRENDLINE' ? 'CURSOR' : 'TRENDLINE')}
-            title={tr('绘制跨周期同步趋势线', 'Draw synced trendline')}
-          >
-            <TrendingUp size={13} /> {tr('趋势线', 'Trend')}
-          </button>
-          <div className="popover-anchor">
-            <button
-              className={`tool-btn ${
-                drawingTool === 'RR_LONG' || drawingTool === 'RR_SHORT' || openPopover === 'RR'
-                  ? 'active'
-                  : ''
-              }`}
-              onClick={() => setOpenPopover(openPopover === 'RR' ? null : 'RR')}
-              title={tr('绘制多/空盈亏比 (R:R) 仓位计划框', 'Draw Long / Short Risk-Reward (R:R) tool')}
-            >
-              <ArrowUpDown size={13} /> {tr('盈亏比', 'R:R')}
-            </button>
-            {openPopover === 'RR' && (
-              <div className="dropdown-popover rr-tool-popover">
-                <h4>{tr('盈亏比计划工具 (R:R)', 'Risk-Reward Position Tool')}</h4>
-                <button
-                  type="button"
-                  className={`rr-pop-option rr-long ${drawingTool === 'RR_LONG' ? 'active' : ''}`}
-                  onClick={() => {
-                    setDrawingTool('RR_LONG');
-                    setOpenPopover(null);
-                  }}
-                >
-                  <span className="rr-dot-up" />
-                  <span>{tr('多头盈亏比 (Long R:R)', 'Long Position (R:R)')}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`rr-pop-option rr-short ${drawingTool === 'RR_SHORT' ? 'active' : ''}`}
-                  onClick={() => {
-                    setDrawingTool('RR_SHORT');
-                    setOpenPopover(null);
-                  }}
-                >
-                  <span className="rr-dot-down" />
-                  <span>{tr('空头盈亏比 (Short R:R)', 'Short Position (R:R)')}</span>
-                </button>
-              </div>
-            )}
-          </div>
-          {activeSession.drawings.length > 0 && (
-            <button
-              className="tool-btn"
-              title={tr('清空全部画线', 'Clear all drawings')}
-              onClick={() => setActiveSession({ ...activeSession, drawings: [] })}
-            >
-              <Trash2 size={13} />
-            </button>
-          )}
-
-          <span className="toolbar-divider" />
-
           <button
             className={`tool-btn ${activeSession.calendarEnabled ? 'active-gold' : ''}`}
             onClick={() =>
@@ -1557,11 +1474,21 @@ export const App: React.FC = () => {
       {/* Main Workspace */}
       <div className="terminal-body">
         <div className="workspace-left">
-          <div
-            className={`charts-grid ${
-              !isMobile && activeSession.layoutMode === 'DUAL' ? 'dual' : 'single'
-            }`}
-          >
+          <div className="charts-stage-with-rail">
+            <DrawingToolbar
+              activeTool={drawingTool}
+              onSelectTool={setDrawingTool}
+              drawingCount={activeSession.drawings.length}
+              onClearAll={() => setActiveSession({ ...activeSession, drawings: [] })}
+              showTrajectories={showTradeTrajectories}
+              onToggleTrajectories={() => setShowTradeTrajectories((v) => !v)}
+              trajectoryCount={buildTradeTrajectories(activeSession.trades, effectiveClock).length}
+            />
+            <div
+              className={`charts-grid ${
+                !isMobile && activeSession.layoutMode === 'DUAL' ? 'dual' : 'single'
+              }`}
+            >
             <ChartPane
               paneId="left"
               symbol={activeAssetSpec.symbol}
@@ -1651,6 +1578,7 @@ export const App: React.FC = () => {
               }
               macroEvents={macroEvents}
               calendarEnabled={activeSession.calendarEnabled}
+              showTradeTrajectories={showTradeTrajectories}
               focusRequest={focusRequest}
             />
 
@@ -1745,9 +1673,11 @@ export const App: React.FC = () => {
                 }
                 macroEvents={macroEvents}
                 calendarEnabled={activeSession.calendarEnabled}
+                showTradeTrajectories={showTradeTrajectories}
                 focusRequest={focusRequest}
               />
             )}
+            </div>
           </div>
 
           {!isMobile && (

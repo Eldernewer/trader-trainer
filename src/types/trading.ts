@@ -128,10 +128,10 @@ export interface DrawingPoint {
 
 export interface DrawingItem {
   id: string;
-  type: 'hline' | 'trendline' | 'rr_long' | 'rr_short';
+  type: 'hline' | 'trendline' | 'rr_long' | 'rr_short' | 'rect' | 'fib' | 'note';
   /**
-   * For hline: [ { time, price } ]
-   * For trendline: [ start, end ]
+   * For hline / note: [ { time, price } ]
+   * For trendline / rect / fib: [ start, end ]
    * For rr_long / rr_short: [ { time: startTime, price: entryPrice }, { time: endTime, price: tpPrice }, { time: endTime, price: slPrice } ]
    */
   points: DrawingPoint[];

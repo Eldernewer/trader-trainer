@@ -6858,3 +6858,240 @@ input {
   transform: translateY(0);
   visibility: visible;
 }
+
+/* ================= v0.4.0: TRADINGVIEW LEFT DRAWING RAIL & REVIEW NOTE EDITOR ================= */
+.charts-stage-with-rail {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.charts-stage-with-rail > .charts-grid {
+  flex: 1;
+  min-width: 0;
+}
+
+.drawing-left-rail {
+  width: 42px;
+  flex-shrink: 0;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 0;
+  gap: 4px;
+  z-index: 12;
+  overflow-y: auto;
+}
+
+.rail-tool-btn {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.rail-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+}
+
+.rail-tool-btn.active {
+  background: #f2f4f7;
+  color: #090a0c;
+  border-color: #f2f4f7;
+}
+
+.rail-tool-btn.active-warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.rail-tool-btn.active-up {
+  background: rgba(0, 208, 132, 0.18);
+  color: #00d084;
+  border-color: rgba(0, 208, 132, 0.55);
+}
+
+.rail-tool-btn.active-down {
+  background: rgba(240, 68, 82, 0.18);
+  color: #f04452;
+  border-color: rgba(240, 68, 82, 0.55);
+}
+
+.rail-tool-btn.active-traj {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.rail-tool-btn.rail-clear-btn {
+  margin-top: auto;
+  color: var(--text-muted);
+}
+
+.rail-tool-btn.rail-clear-btn:hover {
+  background: rgba(240, 68, 82, 0.15);
+  color: #f04452;
+  border-color: rgba(240, 68, 82, 0.4);
+}
+
+.rail-divider {
+  width: 20px;
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 3px 0;
+  flex-shrink: 0;
+}
+
+.rail-badge {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 99px;
+  background: #38bdf8;
+  color: #090a0c;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* Inline Review Note Editor Popover */
+.note-editor-popover {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 300px;
+  max-width: calc(100% - 24px);
+  background: #0d1015;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  padding: 12px;
+  z-index: 45;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.note-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.note-tone-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.note-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.note-swatch.active {
+  border-color: #ffffff;
+  transform: scale(1.12);
+}
+
+.note-editor-popover input[type='text'] {
+  width: 100%;
+  background: #090a0c;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  padding: 7px 9px;
+  color: #f2f4f7;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.note-editor-popover input[type='text']:focus {
+  border-color: #f2f4f7;
+}
+
+.note-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.note-cancel-btn,
+.note-save-btn {
+  padding: 5px 10px;
+  border-radius: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.note-cancel-btn {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.note-cancel-btn:hover {
+  color: #f2f4f7;
+  border-color: var(--border-strong);
+}
+
+.note-save-btn {
+  background: #f2f4f7;
+  border: 1px solid #f2f4f7;
+  color: #090a0c;
+}
+
+@media (max-width: 900px) {
+  .charts-stage-with-rail {
+    flex-direction: column;
+  }
+  .drawing-left-rail {
+    width: 100%;
+    height: 38px;
+    flex-direction: row;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 0 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .rail-divider {
+    width: 1px;
+    height: 18px;
+    margin: 0 2px;
+  }
+  .rail-tool-btn.rail-clear-btn {
+    margin-top: 0;
+    margin-left: auto;
+  }
+}

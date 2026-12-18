@@ -11,7 +11,7 @@
 
 [![Live ZH](https://img.shields.io/badge/在线体验-中文版-00D084?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/zh)
 [![Live EN](https://img.shields.io/badge/LIVE_TERMINAL-EN-F2F4F7?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/en)
-[![Release](https://img.shields.io/badge/VERSION-v0.3.2-1E232D?style=flat-square&labelColor=090A0C)](https://github.com/swen-chan/trader-trainer/releases)
+[![Release](https://img.shields.io/github/v/release/swen-chan/trader-trainer?style=flat-square&label=RELEASE&labelColor=090A0C&color=1E232D)](https://github.com/swen-chan/trader-trainer/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/swen-chan/trader-trainer/ci.yml?style=flat-square&label=CI&labelColor=090A0C&color=00D084)](https://github.com/swen-chan/trader-trainer/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-1E232D?style=flat-square&labelColor=090A0C)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1E232D?style=flat-square&labelColor=090A0C)](./LICENSE)
@@ -19,11 +19,27 @@
 <br />
 
 **穿越回真实历史行情，百炼成钢。**  
-面向图表技术派的零未来函数多标的（**比特币 `BTCUSDT`** · **现货黄金 `XAUUSD`** · **纳斯达克 100 `US100`** · **标普 500 `US500 / SPY`** · **富时中国 A50 `CN50`**）历史行情动态回放与交易纪律训练终端——完全免费、免注册、打开浏览器即可开练。
+Trader Trainer 是一款免费开源的多品种真实历史行情回放与交易模拟引擎——零未来函数、免注册，打开浏览器即可开展随机盲练与历史极端战役复盘。
 
 [打开中文终端 →](https://tradertrain.vercel.app/zh) &nbsp;&nbsp;|&nbsp;&nbsp; [Launch English Terminal →](https://tradertrain.vercel.app/en)
 
 </div>
+
+---
+
+## 支持市场与数据源
+
+<!-- AUTO-ASSETS:START -->
+> 当前已支持 **5 大全球市场** · **24 场历史经典战役** *（由 [assets.ts](./src/data/assets.ts) 自动同步生成）*
+
+| 交易标的 | 市场名称 | 1m 历史数据源 | 交易时段机制 | 经典战役 |
+| :--- | :--- | :--- | :--- | :---: |
+| `BTCUSDT` | **比特币永续** | Binance 1m 实盘源 | 7×24h 全天候交易 | 8 场 |
+| `XAUUSD` | **现货黄金** | Dukascopy 1m 机构源 | 周一至周五 · 周末休市跳空 | 4 场 |
+| `US100` | **纳斯达克 100** | Dukascopy 1m 机构源 | 周一至周五 · 周末休市跳空 | 4 场 |
+| `US500` | **标普 500 (SPY)** | Dukascopy 1m 机构源 | 周一至周五 · 周末休市跳空 | 4 场 |
+| `CN50` | **富时中国 A50** | Dukascopy 1m 机构源 | 日夜盘连续 · 周末休市跳空 | 4 场 |
+<!-- AUTO-ASSETS:END -->
 
 ---
 
@@ -39,9 +55,9 @@
 
 市面上虽然有 TradingView 回放或各类模拟盘工具，但用下来总有割裂感：看图工具往往缺少完整的保证金撮合与风控交互，而交易所模拟盘只能按实时行情干等。**Trader Trainer** 把真实历史行情推演、合约撮合、周末跳空、宏观环境与严谨复盘整合成了一套纯正的训练工作台：
 
-| 核心能力 | Trader Trainer (`v0.3.2`) | TradingView Bar Replay | 常见模拟交易工具 |
+| 核心能力 | Trader Trainer | TradingView Bar Replay | 常见模拟交易工具 |
 | :--- | :---: | :---: | :---: |
-| **多标的 1m 零剧透合成（`BTC` / `黄金` / `纳指` / `标普` / `A50`）** | 支持 | 需付费会员 | 极少支持 |
+| **多品种 1m 零剧透历史行情回放** | 支持 | 付费（`$15–$60/月`） | 极少支持 |
 | **逐仓 / 全仓 + `1x`–`100x` 非等比杠杆 + `USD ↔ 份数` 切换** | 支持 | 不支持 | 部分支持 |
 | **图上可拖拽 TP/SL/限价单标签 + `R:R` 盈亏比画图工具** | 支持 | 付费 / 部分 | 极少支持 |
 | **非 7×24h 周末休市确认与真实周一跳空撮合** | 支持 | 不支持 | 极少支持 |

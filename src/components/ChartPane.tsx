@@ -39,6 +39,7 @@ import {
   TradeRecord,
 } from '../types/trading';
 import { formatAssetPrice, getAssetSpec, roundAssetPrice } from '../data/assets';
+import { TradeTrajectory, buildTradeTrajectories } from '../engine/tradeTrajectories';
 import { formatUSDT, tradeActionLabel } from '../utils/format';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -47,8 +48,24 @@ export type DrawingToolMode =
   | 'HLINE'
   | 'ALERT_LINE'
   | 'TRENDLINE'
+  | 'RECT'
+  | 'FIB'
+  | 'NOTE'
   | 'RR_LONG'
   | 'RR_SHORT';
+
+const FIB_LEVELS: { ratio: number; color: string; bold?: boolean }[] = [
+  { ratio: 0, color: '#94a3b8' },
+  { ratio: 0.236, color: '#64748b' },
+  { ratio: 0.382, color: '#38bdf8' },
+  { ratio: 0.5, color: '#f2f4f7', bold: true },
+  { ratio: 0.618, color: '#f59e0b', bold: true },
+  { ratio: 0.786, color: '#a855f7' },
+  { ratio: 1, color: '#94a3b8' },
+];
+
+const DRAWING_ZONE_COLORS = ['#38bdf8', '#00d084', '#f04452', '#f59e0b'];
+const NOTE_TONE_COLORS = ['#f2f4f7', '#00d084', '#f04452', '#f59e0b'];
 
 export interface RRPrefillParams {
   side: OrderSide;
@@ -86,6 +103,7 @@ interface ChartPaneProps {
   onCloseRsi?: () => void;
   macroEvents: MacroEvent[];
   calendarEnabled: boolean;
+  showTradeTrajectories?: boolean;
   focusRequest?: { time: number; seq: number } | null;
 }
 
@@ -125,6 +143,13 @@ type DragEditState =
       startLogical: number;
       startPrice: number;
       origPoints: [DrawingPoint, DrawingPoint, DrawingPoint];
+    }
+  | {
+      kind: 'NOTE_BODY';
+      drawing: DrawingItem;
+      startLogical: number;
+      startPrice: number;
+      origPoint: DrawingPoint;
     };
 
 interface OrderPillDragState {
@@ -197,6 +222,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   onCloseRsi,
   macroEvents,
   calendarEnabled,
+  showTradeTrajectories = true,
   focusRequest,
 }) => {
   const { lang, tr } = useI18n();
@@ -263,6 +289,12 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   // Selection & hover & drag-editing for existing drawings & interactive order pills
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [hoveredTrajId, setHoveredTrajId] = useState<string | null>(null);
+  const [editingNote, setEditingNote] = useState<{
+    id: string;
+    text: string;
+    color: string;
+  } | null>(null);
   const [dragEdit, setDragEdit] = useState<DragEditState | null>(null);
   const [pillDrag, setPillDrag] = useState<OrderPillDragState | null>(null);
   const pillDragRef = useRef<OrderPillDragState | null>(null);
@@ -635,6 +667,19 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
             shiftPt(dragEdit.origPoints[2]),
           ],
         });
+      } else if (dragEdit.kind === 'NOTE_BODY') {
+        const deltaLogical = Math.round(pt.logical - dragEdit.startLogical);
+        const deltaPrice = pt.price - dragEdit.startPrice;
+        const tfSec = TIMEFRAME_SECONDS[timeframe];
+        onUpdateDrawing({
+          ...dragEdit.drawing,
+          points: [
+            {
+              time: dragEdit.origPoint.time + deltaLogical * tfSec,
+              price: roundAssetPrice(Math.max(0.01, dragEdit.origPoint.price + deltaPrice), symbol),
+            },
+          ],
+        });
       }
     };
 
@@ -648,7 +693,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       window.removeEventListener('mousemove', onWinMove);
       window.removeEventListener('mouseup', onWinUp);
     };
-  }, [dragEdit, onUpdateDrawing, pixelToChartPoint, timeframe]);
+  }, [dragEdit, onUpdateDrawing, pixelToChartPoint, timeframe, symbol]);
 
   // Global window drag handler while dragging an on-chart TP / SL / Limit Order pill vertically
   useEffect(() => {
@@ -1428,13 +1473,50 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     }
   }, [focusRequest, candles, timeframe]);
 
-  // Clear draft trendline point if user switches back to CURSOR
+  const isTwoPointTool =
+    activeTool === 'TRENDLINE' || activeTool === 'RECT' || activeTool === 'FIB';
+
+  // Clear draft anchor point if user switches away from a two-point drawing tool
   useEffect(() => {
-    if (activeTool !== 'TRENDLINE') {
+    if (!isTwoPointTool) {
       setDraftPoint(null);
       draftPressPixelRef.current = null;
     }
-  }, [activeTool]);
+  }, [isTwoPointTool]);
+
+  const finishTwoPointDrawing = useCallback(
+    (startPt: DrawingPoint, endPt: DrawingPoint) => {
+      const id = `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      if (activeTool === 'TRENDLINE') {
+        onAddDrawing({
+          id,
+          type: 'trendline',
+          points: [startPt, endPt],
+          color: '#38bdf8',
+          extendRight: false,
+        });
+      } else if (activeTool === 'RECT') {
+        onAddDrawing({
+          id,
+          type: 'rect',
+          points: [startPt, endPt],
+          color: '#38bdf8',
+        });
+      } else if (activeTool === 'FIB') {
+        onAddDrawing({
+          id,
+          type: 'fib',
+          points: [startPt, endPt],
+          color: '#f59e0b',
+        });
+      }
+      setDraftPoint(null);
+      draftPressPixelRef.current = null;
+      setSelectedId(id);
+      onResetTool();
+    },
+    [activeTool, onAddDrawing, onResetTool]
+  );
 
   // Creation handlers: supports BOTH click-move-click AND press-drag-release!
   const handleStageMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
@@ -1463,22 +1545,38 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       return;
     }
 
+    if (activeTool === 'NOTE') {
+      const id = `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const defaultLabel = tr('复盘标注', 'Review Note');
+      onAddDrawing({
+        id,
+        type: 'note',
+        points: [{ time: pt.time, price: pt.price }],
+        color: '#f2f4f7',
+        label: defaultLabel,
+      });
+      setSelectedId(id);
+      setEditingNote({ id, text: '', color: '#f2f4f7' });
+      onResetTool();
+      return;
+    }
+
     if (activeTool === 'RR_LONG' || activeTool === 'RR_SHORT') {
       const candleSeries = candleSeriesRef.current;
       const topP = candleSeries?.coordinateToPrice(stageSize.height * 0.2) ?? null;
       const botP = candleSeries?.coordinateToPrice(stageSize.height * 0.8) ?? null;
       const visibleSpan =
         topP && botP && topP > botP ? topP - botP : pt.price * 0.04;
-      const riskDist = Number(Math.max(pt.price * 0.002, visibleSpan * 0.14).toFixed(1));
-      const rewardDist = Number((riskDist * 2).toFixed(1));
+      const riskDist = roundAssetPrice(Math.max(pt.price * 0.002, visibleSpan * 0.14), symbol);
+      const rewardDist = roundAssetPrice(riskDist * 2, symbol);
       const endTime = pt.time + 18 * TIMEFRAME_SECONDS[timeframe];
       const isLong = activeTool === 'RR_LONG';
       const tpPrice = isLong
-        ? Number((pt.price + rewardDist).toFixed(1))
-        : Number(Math.max(1, pt.price - rewardDist).toFixed(1));
+        ? roundAssetPrice(pt.price + rewardDist, symbol)
+        : roundAssetPrice(Math.max(0.01, pt.price - rewardDist), symbol);
       const slPrice = isLong
-        ? Number(Math.max(1, pt.price - riskDist).toFixed(1))
-        : Number((pt.price + riskDist).toFixed(1));
+        ? roundAssetPrice(Math.max(0.01, pt.price - riskDist), symbol)
+        : roundAssetPrice(pt.price + riskDist, symbol);
 
       const id = `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       onAddDrawing({
@@ -1496,32 +1594,19 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       return;
     }
 
-    if (activeTool === 'TRENDLINE') {
+    if (isTwoPointTool) {
       if (!draftPoint) {
-        // Anchor Point 1 immediately; user can either hold & drag to Point 2 OR release & move freely to click Point 2!
         setDraftPoint({ time: pt.time, price: pt.price });
         setCursorCoord({ x, y });
         draftPressPixelRef.current = { x, y };
       } else {
-        // Second click completes Point 2!
-        const id = `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-        onAddDrawing({
-          id,
-          type: 'trendline',
-          points: [draftPoint, { time: pt.time, price: pt.price }],
-          color: '#38bdf8',
-          extendRight: false,
-        });
-        setDraftPoint(null);
-        draftPressPixelRef.current = null;
-        setSelectedId(id);
-        onResetTool();
+        finishTwoPointDrawing(draftPoint, { time: pt.time, price: pt.price });
       }
     }
   };
 
   const handleStageMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (activeTool === 'TRENDLINE' && draftPoint && containerRef.current) {
+    if (isTwoPointTool && draftPoint && containerRef.current) {
       const rect = containerRef.current.getBoundingClientRect();
       setCursorCoord({ x: e.clientX - rect.left, y: e.clientY - rect.top });
     }
@@ -1529,7 +1614,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
 
   const handleStageMouseUp = (e: React.MouseEvent<SVGSVGElement>) => {
     if (
-      activeTool === 'TRENDLINE' &&
+      isTwoPointTool &&
       draftPoint &&
       draftPressPixelRef.current &&
       containerRef.current
@@ -1541,26 +1626,13 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         x - draftPressPixelRef.current.x,
         y - draftPressPixelRef.current.y
       );
-      // If user held & dragged >= 10px, finish Point 2 right on mouse release!
       if (dist >= 10) {
         const pt = pixelToChartPoint(x, y);
         if (pt) {
-          const id = `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-          onAddDrawing({
-            id,
-            type: 'trendline',
-            points: [draftPoint, { time: pt.time, price: pt.price }],
-            color: '#38bdf8',
-            extendRight: false,
-          });
-          setDraftPoint(null);
-          draftPressPixelRef.current = null;
-          setSelectedId(id);
-          onResetTool();
+          finishTwoPointDrawing(draftPoint, { time: pt.time, price: pt.price });
           return;
         }
       }
-      // Otherwise it was a single click at Point 1 -> keep draftPoint open so user can move freely to click Point 2
       draftPressPixelRef.current = null;
     }
   };
@@ -1698,7 +1770,167 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawings, candles, timeframe, stageSize, overlayTick, selectedId, hoveredId]);
 
-  // Project TradingView-style On-Chart Interactive Pills (Position, TP, SL, Open Limit Orders)
+  // Project Rectangle Zones / Supply-Demand Boxes onto SVG coordinates
+  const projectedRects = useMemo(() => {
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    if (!chart || !candleSeries || candles.length === 0) return [];
+    const out: {
+      drawing: DrawingItem;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+      pctSpan: number;
+    }[] = [];
+
+    for (const d of drawings) {
+      if (d.type !== 'rect' || d.points.length < 2) continue;
+      const l1 = timeToLogicalIndex(candles, timeframe, d.points[0].time);
+      const l2 = timeToLogicalIndex(candles, timeframe, d.points[1].time);
+      if (l1 === null || l2 === null) continue;
+      const x1 = chart.timeScale().logicalToCoordinate(l1 as Logical);
+      const x2 = chart.timeScale().logicalToCoordinate(l2 as Logical);
+      const y1 = candleSeries.priceToCoordinate(d.points[0].price);
+      const y2 = candleSeries.priceToCoordinate(d.points[1].price);
+      if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
+      const loP = Math.min(d.points[0].price, d.points[1].price);
+      const hiP = Math.max(d.points[0].price, d.points[1].price);
+      const pctSpan = loP > 0 ? ((hiP - loP) / loP) * 100 : 0;
+      out.push({
+        drawing: d,
+        x1: Number(x1),
+        y1: Number(y1),
+        x2: Number(x2),
+        y2: Number(y2),
+        left: Math.min(Number(x1), Number(x2)),
+        top: Math.min(Number(y1), Number(y2)),
+        width: Math.max(4, Math.abs(Number(x2) - Number(x1))),
+        height: Math.max(4, Math.abs(Number(y2) - Number(y1))),
+        pctSpan,
+      });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawings, candles, timeframe, stageSize, overlayTick, selectedId, hoveredId]);
+
+  // Project Fibonacci Retracements onto SVG coordinates
+  const projectedFibs = useMemo(() => {
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    if (!chart || !candleSeries || candles.length === 0) return [];
+    const out: {
+      drawing: DrawingItem;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      leftX: number;
+      rightX: number;
+      levels: { ratio: number; price: number; y: number; color: string; bold?: boolean }[];
+    }[] = [];
+
+    for (const d of drawings) {
+      if (d.type !== 'fib' || d.points.length < 2) continue;
+      const p1 = d.points[0];
+      const p2 = d.points[1];
+      const l1 = timeToLogicalIndex(candles, timeframe, p1.time);
+      const l2 = timeToLogicalIndex(candles, timeframe, p2.time);
+      if (l1 === null || l2 === null) continue;
+      const x1 = chart.timeScale().logicalToCoordinate(l1 as Logical);
+      const x2 = chart.timeScale().logicalToCoordinate(l2 as Logical);
+      const y1 = candleSeries.priceToCoordinate(p1.price);
+      const y2 = candleSeries.priceToCoordinate(p2.price);
+      if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
+
+      const leftX = Math.min(Number(x1), Number(x2));
+      const rightX = Math.max(leftX + 120, Math.max(Number(x1), Number(x2)));
+      const levels = FIB_LEVELS.map((lvl) => {
+        // Classic TV Fib: 0% at point 2 (end), 100% at point 1 (start)
+        const price = roundAssetPrice(p2.price + (p1.price - p2.price) * lvl.ratio, symbol);
+        const y = candleSeries.priceToCoordinate(price);
+        return y !== null ? { ...lvl, price, y: Number(y) } : null;
+      }).filter((v): v is NonNullable<typeof v> => v !== null);
+
+      out.push({
+        drawing: d,
+        x1: Number(x1),
+        y1: Number(y1),
+        x2: Number(x2),
+        y2: Number(y2),
+        leftX,
+        rightX,
+        levels,
+      });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawings, candles, timeframe, stageSize, overlayTick, selectedId, hoveredId, symbol]);
+
+  // Project Review Text Notes onto SVG coordinates
+  const projectedNotes = useMemo(() => {
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    if (!chart || !candleSeries || candles.length === 0) return [];
+    const out: {
+      drawing: DrawingItem;
+      x: number;
+      y: number;
+    }[] = [];
+
+    for (const d of drawings) {
+      if (d.type !== 'note' || !d.points[0]) continue;
+      const l = timeToLogicalIndex(candles, timeframe, d.points[0].time);
+      if (l === null) continue;
+      const x = chart.timeScale().logicalToCoordinate(l as Logical);
+      const y = candleSeries.priceToCoordinate(d.points[0].price);
+      if (x === null || y === null) continue;
+      out.push({ drawing: d, x: Number(x), y: Number(y) });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawings, candles, timeframe, stageSize, overlayTick, selectedId, hoveredId]);
+
+  // Project Post-Trade Entry -> Exit Trajectories onto SVG coordinates
+  const projectedTrajectories = useMemo(() => {
+    if (!showTradeTrajectories) return [];
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    if (!chart || !candleSeries || candles.length === 0 || trades.length === 0) return [];
+
+    const trajectories = buildTradeTrajectories(trades, currentClock);
+    const out: {
+      traj: TradeTrajectory;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+    }[] = [];
+
+    for (const traj of trajectories) {
+      const l1 = timeToLogicalIndex(candles, timeframe, traj.entryTime);
+      const l2 = timeToLogicalIndex(candles, timeframe, traj.exitTime);
+      if (l1 === null || l2 === null) continue;
+      const x1 = chart.timeScale().logicalToCoordinate(l1 as Logical);
+      const x2 = chart.timeScale().logicalToCoordinate(l2 as Logical);
+      const y1 = candleSeries.priceToCoordinate(traj.entryPrice);
+      const y2 = candleSeries.priceToCoordinate(traj.exitPrice);
+      if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
+      out.push({
+        traj,
+        x1: Number(x1),
+        y1: Number(y1),
+        x2: Number(x2),
+        y2: Number(y2),
+      });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showTradeTrajectories, trades, currentClock, candles, timeframe, stageSize, overlayTick]);
   interface ProjectedPill {
     key: string;
     kind: 'POS' | 'TP' | 'SL' | 'LIMIT';
@@ -1982,6 +2214,390 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
           onMouseMove={handleStageMouseMove}
           onMouseUp={handleStageMouseUp}
         >
+          {/* 0. Post-Trade Entry -> Exit Trajectory Lines (Emerald = Profit, Crimson = Loss) */}
+          {projectedTrajectories.map(({ traj, x1, y1, x2, y2 }) => {
+            const isWin = traj.netPnl >= 0;
+            const color = isWin ? '#00d084' : '#f04452';
+            const isHovered = hoveredTrajId === traj.id;
+            const midX = (x1 + x2) / 2;
+            const midY = (y1 + y2) / 2;
+            const sign = traj.netPnl >= 0 ? '+' : '-';
+            const tag =
+              traj.action === 'TP'
+                ? 'TP'
+                : traj.action === 'SL'
+                  ? 'SL'
+                  : traj.action === 'LIQUIDATION'
+                    ? 'LIQ'
+                    : traj.action === 'PARTIAL_CLOSE'
+                      ? tr('减', 'RED')
+                      : tr('平', 'CLS');
+            const badgeText = `${sign}$${formatUSDT(Math.abs(traj.netPnl))} · ${tag}`;
+            const badgeW = Math.max(76, badgeText.length * 6.4 + 14);
+            const badgeX = Math.max(6, Math.min(chartAreaWidth - badgeW - 6, midX - badgeW / 2));
+            const badgeY = Math.max(20, Math.min(stageSize.height - 26, midY - 12));
+
+            return (
+              <g
+                key={traj.id}
+                className="trade-trajectory-group"
+                onMouseEnter={() => setHoveredTrajId(traj.id)}
+                onMouseLeave={() => setHoveredTrajId((prev) => (prev === traj.id ? null : prev))}
+              >
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke="transparent"
+                  strokeWidth={12}
+                  style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+                />
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={color}
+                  strokeWidth={isHovered ? 2.4 : 1.6}
+                  strokeOpacity={isHovered ? 0.98 : 0.72}
+                  strokeDasharray="5 4"
+                />
+                {/* Entry hollow dot */}
+                <circle
+                  cx={x1}
+                  cy={y1}
+                  r={isHovered ? 4.5 : 3.5}
+                  fill="#090a0c"
+                  stroke={color}
+                  strokeWidth={1.8}
+                />
+                {/* Exit filled dot */}
+                <circle cx={x2} cy={y2} r={isHovered ? 5 : 3.8} fill={color} />
+
+                {/* Floating Trajectory PnL Badge */}
+                <g transform={`translate(${badgeX}, ${badgeY})`} style={{ pointerEvents: 'auto' }}>
+                  <rect
+                    x={0}
+                    y={0}
+                    width={badgeW}
+                    height={19}
+                    rx={3}
+                    fill={isHovered ? '#0d1015' : 'rgba(9, 10, 12, 0.88)'}
+                    stroke={color}
+                    strokeOpacity={isHovered ? 0.95 : 0.55}
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={badgeW / 2}
+                    y={13}
+                    textAnchor="middle"
+                    fill={color}
+                    fontSize={10}
+                    fontFamily="'JetBrains Mono', monospace"
+                    fontWeight={600}
+                  >
+                    {badgeText}
+                  </text>
+                </g>
+              </g>
+            );
+          })}
+
+          {/* 0.5 Interactive Rectangle Zones (Supply / Demand / Range / Order Block) */}
+          {projectedRects.map(({ drawing: d, x1, y1, x2, y2, left, top, width, height, pctSpan }) => {
+            const isActive = selectedId === d.id || hoveredId === d.id;
+            const toolbarX = Math.max(8, Math.min(chartAreaWidth - 156, left));
+            const toolbarY = Math.max(6, top - 29);
+
+            return (
+              <g
+                key={d.id}
+                onMouseEnter={() => setHoveredId(d.id)}
+                onMouseLeave={() => setHoveredId((prev) => (prev === d.id ? null : prev))}
+              >
+                <rect
+                  x={left}
+                  y={top}
+                  width={width}
+                  height={height}
+                  fill={d.color}
+                  fillOpacity={isActive ? 0.19 : 0.11}
+                  stroke={d.color}
+                  strokeWidth={isActive ? 1.8 : 1.2}
+                  strokeOpacity={isActive ? 0.95 : 0.72}
+                  className="rr-body-hit"
+                  onMouseDown={(ev) => {
+                    if (activeTool !== 'CURSOR') return;
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                    setSelectedId(d.id);
+                    const el = containerRef.current;
+                    if (!el) return;
+                    const r = el.getBoundingClientRect();
+                    const pt = pixelToChartPoint(ev.clientX - r.left, ev.clientY - r.top);
+                    if (!pt) return;
+                    setDragEdit({
+                      kind: 'TREND_BODY',
+                      drawing: d,
+                      startLogical: pt.logical,
+                      startPrice: pt.price,
+                      origPoints: [d.points[0], d.points[1]],
+                    });
+                  }}
+                />
+
+                {/* Subtle % Height Readout */}
+                {width >= 44 && height >= 18 && (
+                  <text
+                    x={left + width - 6}
+                    y={top + 13}
+                    textAnchor="end"
+                    fill={d.color}
+                    fillOpacity={0.9}
+                    fontSize={10}
+                    fontFamily="'JetBrains Mono', monospace"
+                    fontWeight={600}
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    {pctSpan.toFixed(2)}%
+                  </text>
+                )}
+
+                {isActive && (
+                  <>
+                    <circle
+                      cx={x1}
+                      cy={y1}
+                      r={5.5}
+                      fill="#090a0c"
+                      stroke={d.color}
+                      strokeWidth={2}
+                      className="trend-endpoint"
+                      onMouseDown={(ev) => {
+                        ev.stopPropagation();
+                        ev.preventDefault();
+                        setSelectedId(d.id);
+                        setDragEdit({ kind: 'TREND_PT', drawing: d, pointIndex: 0 });
+                      }}
+                    />
+                    <circle
+                      cx={x2}
+                      cy={y2}
+                      r={5.5}
+                      fill="#090a0c"
+                      stroke={d.color}
+                      strokeWidth={2}
+                      className="trend-endpoint"
+                      onMouseDown={(ev) => {
+                        ev.stopPropagation();
+                        ev.preventDefault();
+                        setSelectedId(d.id);
+                        setDragEdit({ kind: 'TREND_PT', drawing: d, pointIndex: 1 });
+                      }}
+                    />
+                    <g
+                      className="svg-floating-toolbar"
+                      transform={`translate(${toolbarX}, ${toolbarY})`}
+                      onMouseDown={(ev) => ev.stopPropagation()}
+                    >
+                      <rect x={0} y={0} width={144} height={23} rx={3} fill="#111419" stroke="#38404b" />
+                      {DRAWING_ZONE_COLORS.map((c, idx) => (
+                        <circle
+                          key={c}
+                          cx={14 + idx * 18}
+                          cy={11.5}
+                          r={5}
+                          fill={c}
+                          stroke={d.color === c ? '#ffffff' : 'transparent'}
+                          strokeWidth={1.5}
+                          style={{ cursor: 'pointer' }}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            onUpdateDrawing({ ...d, color: c });
+                          }}
+                        />
+                      ))}
+                      <line x1={82} y1={4} x2={82} y2={19} stroke="#2b313a" />
+                      <text
+                        x={113}
+                        y={15}
+                        textAnchor="middle"
+                        fill="#f04452"
+                        fontSize={10.5}
+                        fontWeight={600}
+                        style={{ cursor: 'pointer' }}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          onRemoveDrawing(d.id);
+                          if (selectedId === d.id) setSelectedId(null);
+                        }}
+                      >
+                        {tr('× 删除', '× Del')}
+                      </text>
+                    </g>
+                  </>
+                )}
+              </g>
+            );
+          })}
+
+          {/* 0.7 Interactive Fibonacci Retracements (0 / 0.236 / 0.382 / 0.5 / 0.618 / 0.786 / 1) */}
+          {projectedFibs.map(({ drawing: d, x1, y1, x2, y2, leftX, rightX, levels }) => {
+            const isActive = selectedId === d.id || hoveredId === d.id;
+            const lvl50 = levels.find((l) => l.ratio === 0.5);
+            const lvl618 = levels.find((l) => l.ratio === 0.618);
+            const topY = Math.min(y1, y2);
+            const toolbarX = Math.max(8, Math.min(chartAreaWidth - 96, leftX));
+            const toolbarY = Math.max(6, topY - 28);
+
+            return (
+              <g
+                key={d.id}
+                onMouseEnter={() => setHoveredId(d.id)}
+                onMouseLeave={() => setHoveredId((prev) => (prev === d.id ? null : prev))}
+              >
+                {/* Golden Pocket highlight (0.5 - 0.618) */}
+                {lvl50 && lvl618 && (
+                  <rect
+                    x={leftX}
+                    y={Math.min(lvl50.y, lvl618.y)}
+                    width={rightX - leftX}
+                    height={Math.max(2, Math.abs(lvl618.y - lvl50.y))}
+                    fill="#f59e0b"
+                    fillOpacity={isActive ? 0.13 : 0.07}
+                    style={{ pointerEvents: 'none' }}
+                  />
+                )}
+
+                {/* Diagonal anchor guide */}
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke="#94a3b8"
+                  strokeWidth={1}
+                  strokeOpacity={0.55}
+                  strokeDasharray="3 3"
+                />
+
+                {/* Draggable body hit-line along anchor diagonal */}
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke="transparent"
+                  strokeWidth={14}
+                  className="trend-hit-stroke"
+                  onMouseDown={(ev) => {
+                    if (activeTool !== 'CURSOR') return;
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                    setSelectedId(d.id);
+                    const el = containerRef.current;
+                    if (!el) return;
+                    const r = el.getBoundingClientRect();
+                    const pt = pixelToChartPoint(ev.clientX - r.left, ev.clientY - r.top);
+                    if (!pt) return;
+                    setDragEdit({
+                      kind: 'TREND_BODY',
+                      drawing: d,
+                      startLogical: pt.logical,
+                      startPrice: pt.price,
+                      origPoints: [d.points[0], d.points[1]],
+                    });
+                  }}
+                />
+
+                {/* Horizontal Fib level lines & labels */}
+                {levels.map((lvl) => (
+                  <g key={lvl.ratio}>
+                    <line
+                      x1={leftX}
+                      y1={lvl.y}
+                      x2={rightX}
+                      y2={lvl.y}
+                      stroke={lvl.color}
+                      strokeWidth={lvl.bold ? (isActive ? 1.8 : 1.4) : 1}
+                      strokeOpacity={isActive ? 0.95 : 0.72}
+                    />
+                    <text
+                      x={leftX + 4}
+                      y={lvl.y - 3}
+                      fill={lvl.color}
+                      fontSize={10}
+                      fontFamily="'JetBrains Mono', monospace"
+                      fontWeight={lvl.bold ? 700 : 500}
+                      style={{ pointerEvents: 'none' }}
+                    >
+                      {lvl.ratio} ({fmtPrice(lvl.price)})
+                    </text>
+                  </g>
+                ))}
+
+                {isActive && (
+                  <>
+                    <circle
+                      cx={x1}
+                      cy={y1}
+                      r={5.5}
+                      fill="#090a0c"
+                      stroke="#f59e0b"
+                      strokeWidth={2}
+                      className="trend-endpoint"
+                      onMouseDown={(ev) => {
+                        ev.stopPropagation();
+                        ev.preventDefault();
+                        setSelectedId(d.id);
+                        setDragEdit({ kind: 'TREND_PT', drawing: d, pointIndex: 0 });
+                      }}
+                    />
+                    <circle
+                      cx={x2}
+                      cy={y2}
+                      r={5.5}
+                      fill="#090a0c"
+                      stroke="#f59e0b"
+                      strokeWidth={2}
+                      className="trend-endpoint"
+                      onMouseDown={(ev) => {
+                        ev.stopPropagation();
+                        ev.preventDefault();
+                        setSelectedId(d.id);
+                        setDragEdit({ kind: 'TREND_PT', drawing: d, pointIndex: 1 });
+                      }}
+                    />
+                    <g
+                      className="svg-floating-toolbar"
+                      transform={`translate(${toolbarX}, ${toolbarY})`}
+                      onMouseDown={(ev) => ev.stopPropagation()}
+                    >
+                      <rect x={0} y={0} width={88} height={22} rx={3} fill="#111419" stroke="#38404b" />
+                      <text
+                        x={44}
+                        y={14.5}
+                        textAnchor="middle"
+                        fill="#f04452"
+                        fontSize={10.5}
+                        fontWeight={600}
+                        style={{ cursor: 'pointer' }}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          onRemoveDrawing(d.id);
+                          if (selectedId === d.id) setSelectedId(null);
+                        }}
+                      >
+                        {tr('× 删除 Fib', '× Del Fib')}
+                      </text>
+                    </g>
+                  </>
+                )}
+              </g>
+            );
+          })}
+
           {/* 1. Interactive Horizontal Support / Alert Lines (hover/select to drag up/down or delete!) */}
           {projectedHlines.map(({ drawing: d, y, price }) => {
             const isActive = selectedId === d.id || hoveredId === d.id;
@@ -2646,30 +3262,204 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
             />
           )}
 
-          {/* 3. Live Rubber-band Preview while drawing a new Trendline */}
+          {/* 2.9 Review Text Notes (Draggable Callout Pills — Double-Click to Edit) */}
+          {projectedNotes.map(({ drawing: d, x, y }) => {
+            const isActive = selectedId === d.id || hoveredId === d.id;
+            const text = (d.label || '').trim() || tr('复盘标注', 'Review Note');
+            const approxW = Math.min(260, Math.max(76, text.length * 10.5 + 22));
+            const pillX = Math.max(6, Math.min(chartAreaWidth - approxW - 6, x + 10));
+            const pillY = Math.max(24, Math.min(stageSize.height - 32, y - 28));
+
+            return (
+              <g
+                key={d.id}
+                onMouseEnter={() => setHoveredId(d.id)}
+                onMouseLeave={() => setHoveredId((prev) => (prev === d.id ? null : prev))}
+              >
+                {/* Connector stem from candle anchor to note pill */}
+                <line
+                  x1={x}
+                  y1={y}
+                  x2={pillX + 6}
+                  y2={pillY + 22}
+                  stroke={d.color}
+                  strokeWidth={1.2}
+                  strokeOpacity={0.75}
+                />
+                <circle cx={x} cy={y} r={3.5} fill={d.color} />
+
+                <g
+                  transform={`translate(${pillX}, ${pillY})`}
+                  className="rr-body-hit"
+                  onMouseDown={(ev) => {
+                    if (activeTool !== 'CURSOR') return;
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                    setSelectedId(d.id);
+                    const el = containerRef.current;
+                    if (!el) return;
+                    const r = el.getBoundingClientRect();
+                    const pt = pixelToChartPoint(ev.clientX - r.left, ev.clientY - r.top);
+                    if (!pt || !d.points[0]) return;
+                    setDragEdit({
+                      kind: 'NOTE_BODY',
+                      drawing: d,
+                      startLogical: pt.logical,
+                      startPrice: pt.price,
+                      origPoint: d.points[0],
+                    });
+                  }}
+                  onDoubleClick={(ev) => {
+                    ev.stopPropagation();
+                    setEditingNote({ id: d.id, text: d.label || '', color: d.color });
+                  }}
+                >
+                  <rect
+                    x={0}
+                    y={0}
+                    width={approxW}
+                    height={23}
+                    rx={3}
+                    fill="#0d1015"
+                    stroke={d.color}
+                    strokeWidth={isActive ? 1.6 : 1}
+                  />
+                  <text
+                    x={9}
+                    y={15}
+                    fill={d.color}
+                    fontSize={11}
+                    fontWeight={500}
+                    style={{ userSelect: 'none' }}
+                  >
+                    {text.length > 22 ? `${text.slice(0, 22)}…` : text}
+                  </text>
+                </g>
+
+                {isActive && (
+                  <g
+                    className="svg-floating-toolbar"
+                    transform={`translate(${pillX}, ${Math.max(4, pillY - 25)})`}
+                    onMouseDown={(ev) => ev.stopPropagation()}
+                  >
+                    <rect x={0} y={0} width={116} height={21} rx={3} fill="#111419" stroke="#38404b" />
+                    <text
+                      x={28}
+                      y={14}
+                      textAnchor="middle"
+                      fill="#f2f4f7"
+                      fontSize={10.5}
+                      style={{ cursor: 'pointer' }}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        setEditingNote({ id: d.id, text: d.label || '', color: d.color });
+                      }}
+                    >
+                      {tr('✎ 编辑', '✎ Edit')}
+                    </text>
+                    <line x1={58} y1={4} x2={58} y2={17} stroke="#2b313a" />
+                    <text
+                      x={87}
+                      y={14}
+                      textAnchor="middle"
+                      fill="#f04452"
+                      fontSize={10.5}
+                      fontWeight={600}
+                      style={{ cursor: 'pointer' }}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        onRemoveDrawing(d.id);
+                        if (selectedId === d.id) setSelectedId(null);
+                      }}
+                    >
+                      {tr('× 删除', '× Del')}
+                    </text>
+                  </g>
+                )}
+              </g>
+            );
+          })}
+
+          {/* 3. Live Rubber-band Preview while drawing Trendline / Rectangle / Fibonacci */}
           {draftStartCoord && cursorCoord && (
-            <g>
-              <line
-                x1={draftStartCoord.x}
-                y1={draftStartCoord.y}
-                x2={cursorCoord.x}
-                y2={cursorCoord.y}
-                stroke="#38bdf8"
-                strokeWidth={2}
-                strokeDasharray="5 4"
-              />
+            <g style={{ pointerEvents: 'none' }}>
+              {activeTool === 'RECT' ? (
+                <rect
+                  x={Math.min(draftStartCoord.x, cursorCoord.x)}
+                  y={Math.min(draftStartCoord.y, cursorCoord.y)}
+                  width={Math.max(2, Math.abs(cursorCoord.x - draftStartCoord.x))}
+                  height={Math.max(2, Math.abs(cursorCoord.y - draftStartCoord.y))}
+                  fill="#38bdf8"
+                  fillOpacity={0.14}
+                  stroke="#38bdf8"
+                  strokeWidth={1.6}
+                  strokeDasharray="5 4"
+                />
+              ) : activeTool === 'FIB' ? (
+                <>
+                  <line
+                    x1={draftStartCoord.x}
+                    y1={draftStartCoord.y}
+                    x2={cursorCoord.x}
+                    y2={cursorCoord.y}
+                    stroke="#f59e0b"
+                    strokeWidth={1.2}
+                    strokeDasharray="4 4"
+                  />
+                  {[0, 0.382, 0.5, 0.618, 1].map((r) => {
+                    const ly = cursorCoord.y + (draftStartCoord.y - cursorCoord.y) * r;
+                    const lx1 = Math.min(draftStartCoord.x, cursorCoord.x);
+                    const lx2 = Math.max(lx1 + 110, Math.max(draftStartCoord.x, cursorCoord.x));
+                    return (
+                      <line
+                        key={r}
+                        x1={lx1}
+                        y1={ly}
+                        x2={lx2}
+                        y2={ly}
+                        stroke={r === 0.618 ? '#f59e0b' : '#94a3b8'}
+                        strokeWidth={r === 0.618 || r === 0.5 ? 1.5 : 1}
+                        strokeDasharray="4 3"
+                      />
+                    );
+                  })}
+                </>
+              ) : (
+                <line
+                  x1={draftStartCoord.x}
+                  y1={draftStartCoord.y}
+                  x2={cursorCoord.x}
+                  y2={cursorCoord.y}
+                  stroke="#38bdf8"
+                  strokeWidth={2}
+                  strokeDasharray="5 4"
+                />
+              )}
               <circle
                 cx={draftStartCoord.x}
                 cy={draftStartCoord.y}
                 r={5.5}
                 fill="#0b0e11"
-                stroke="#38bdf8"
+                stroke={activeTool === 'FIB' ? '#f59e0b' : '#38bdf8'}
                 strokeWidth={2}
               />
-              <circle cx={cursorCoord.x} cy={cursorCoord.y} r={4.5} fill="#38bdf8" />
+              <circle
+                cx={cursorCoord.x}
+                cy={cursorCoord.y}
+                r={4.5}
+                fill={activeTool === 'FIB' ? '#f59e0b' : '#38bdf8'}
+              />
               {draftCursorPrice !== null && draftCursorPrice > 0 && (
                 <g transform={`translate(${Math.min(chartAreaWidth - 78, cursorCoord.x + 10)}, ${Math.max(18, cursorCoord.y - 10)})`}>
-                  <rect x={0} y={-12} width={72} height={18} rx={4} fill="#1e2329" stroke="#38bdf8" />
+                  <rect
+                    x={0}
+                    y={-12}
+                    width={72}
+                    height={18}
+                    rx={4}
+                    fill="#1e2329"
+                    stroke={activeTool === 'FIB' ? '#f59e0b' : '#38bdf8'}
+                  />
                   <text x={36} y={1} textAnchor="middle" fill="#eaecef" fontSize={10.5}>
                     {fmtPrice(draftCursorPrice)}
                   </text>
@@ -2678,6 +3468,74 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
             </g>
           )}
         </svg>
+
+        {/* Inline Obsidian Review Note Editor Modal */}
+        {editingNote && (
+          <div
+            className="note-editor-popover"
+            onMouseDown={(ev) => ev.stopPropagation()}
+          >
+            <div className="note-editor-header">
+              <span>{tr('复盘文字标注', 'Review Note')}</span>
+              <div className="note-tone-swatches">
+                {NOTE_TONE_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`note-swatch ${editingNote.color === c ? 'active' : ''}`}
+                    style={{ background: c }}
+                    onClick={() => setEditingNote({ ...editingNote, color: c })}
+                  />
+                ))}
+              </div>
+            </div>
+            <input
+              type="text"
+              autoFocus
+              maxLength={60}
+              value={editingNote.text}
+              placeholder={tr('例：假突破扫流动性 / 顺势回踩加仓', 'e.g. Liquidity sweep / Pullback entry')}
+              onChange={(e) => setEditingNote({ ...editingNote, text: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const target = drawings.find((d) => d.id === editingNote.id);
+                  if (target) {
+                    onUpdateDrawing({
+                      ...target,
+                      label: editingNote.text.trim() || tr('复盘标注', 'Review Note'),
+                      color: editingNote.color,
+                    });
+                  }
+                  setEditingNote(null);
+                } else if (e.key === 'Escape') {
+                  setEditingNote(null);
+                }
+              }}
+            />
+            <div className="note-editor-actions">
+              <button type="button" className="note-cancel-btn" onClick={() => setEditingNote(null)}>
+                {tr('取消', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                className="note-save-btn"
+                onClick={() => {
+                  const target = drawings.find((d) => d.id === editingNote.id);
+                  if (target) {
+                    onUpdateDrawing({
+                      ...target,
+                      label: editingNote.text.trim() || tr('复盘标注', 'Review Note'),
+                      color: editingNote.color,
+                    });
+                  }
+                  setEditingNote(null);
+                }}
+              >
+                {tr('保存 (Enter)', 'Save')}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* TradingView-Style Interactive On-Chart Pills (Position, TP, SL, Open Limit Orders) */}
         {projectedPills.length > 0 && (
@@ -2777,6 +3635,31 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
               tr(
                 '点击图表放置「空头盈亏比」计划框（放置后可拖动 TP/入场/SL 边线或一键填单）',
                 'Click chart to place Short R:R tool (drag TP/Entry/SL edges or click Fill Order)'
+              )}
+            {activeTool === 'RECT' &&
+              (draftPoint
+                ? tr(
+                    '拉动确定矩形箱体 / 供需区的第 2 个角点并点击确认',
+                    'Move to opposite corner of the zone box and click to confirm'
+                  )
+                : tr(
+                    '点击或拖拽绘制「矩形供需区 / 箱体 / OB」（支持变色与角点拖拽）',
+                    'Click or drag to draw a Rectangle Supply/Demand Zone (drag corners or recolor)'
+                  ))}
+            {activeTool === 'FIB' &&
+              (draftPoint
+                ? tr(
+                    '拉动至波段终点并点击确认斐波那契回撤（自动标出 0.382 / 0.5 / 0.618 黄金口袋）',
+                    'Move to swing end and click to anchor Fibonacci levels (0.382 / 0.5 / 0.618)'
+                  )
+                : tr(
+                    '点击或拖拽波段起点到终点，绘制「斐波那契回撤」',
+                    'Click or drag from swing start to swing end to plot Fibonacci Retracement'
+                  ))}
+            {activeTool === 'NOTE' &&
+              tr(
+                '点击 K 线任意位置添加「复盘文字标注」（支持拖动位置与双击编辑）',
+                'Click anywhere on the chart to pin a Review Text Note (drag to move, double-click to edit)'
               )}
             <button onClick={onResetTool}>{tr('取消 (Esc)', 'Cancel (Esc)')}</button>
           </div>

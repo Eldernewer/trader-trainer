@@ -11,7 +11,7 @@
 
 [![Live EN](https://img.shields.io/badge/LIVE_TERMINAL-EN-F2F4F7?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/en)
 [![Live ZH](https://img.shields.io/badge/在线体验-中文版-00D084?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/zh)
-[![Release](https://img.shields.io/badge/VERSION-v0.3.2-1E232D?style=flat-square&labelColor=090A0C)](https://github.com/swen-chan/trader-trainer/releases)
+[![Release](https://img.shields.io/github/v/release/swen-chan/trader-trainer?style=flat-square&label=RELEASE&labelColor=090A0C&color=1E232D)](https://github.com/swen-chan/trader-trainer/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/swen-chan/trader-trainer/ci.yml?style=flat-square&label=CI&labelColor=090A0C&color=00D084)](https://github.com/swen-chan/trader-trainer/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-1E232D?style=flat-square&labelColor=090A0C)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1E232D?style=flat-square&labelColor=090A0C)](./LICENSE)
@@ -19,11 +19,27 @@
 <br />
 
 **Step back into real historical markets. Forge steel discipline.**  
-A zero-lookahead historical market replay workbench supporting **Bitcoin (`BTCUSDT`)**, **Spot Gold (`XAUUSD`)**, **Nasdaq 100 (`US100`)**, **S&P 500 (`US500 / SPY`)**, and **FTSE China A50 (`CN50`)** — built for chart traders to practice execution, sizing, and risk control under real historical volatility. Free, open, and no sign-up required.
+A free, open-source multi-asset historical market replay & trading simulator — built for chart traders to practice execution, sizing, and risk control under real historical volatility. Zero lookahead, no sign-up required.
 
 [Launch English Terminal →](https://tradertrain.vercel.app/en) &nbsp;&nbsp;|&nbsp;&nbsp; [打开中文终端 →](https://tradertrain.vercel.app/zh)
 
 </div>
+
+---
+
+## Supported Markets
+
+<!-- AUTO-ASSETS:START -->
+> **5 Supported Markets** · **24 Historic Campaigns** *(auto-synced from [assets.ts](./src/data/assets.ts))*
+
+| Symbol | Market | Historical 1m Feed | Session Hours | Campaigns |
+| :--- | :--- | :--- | :--- | :---: |
+| `BTCUSDT` | **Bitcoin Perp** | Binance 1m Feed | 24/7 Continuous | 8 |
+| `XAUUSD` | **Spot Gold** | Dukascopy 1m Feed | Mon–Fri · Weekend Gaps | 4 |
+| `US100` | **Nasdaq 100** | Dukascopy 1m Feed | Mon–Fri · Weekend Gaps | 4 |
+| `US500` | **S&P 500 (SPY)** | Dukascopy 1m Feed | Mon–Fri · Weekend Gaps | 4 |
+| `CN50` | **China A50** | Dukascopy 1m Feed | Mon–Fri · Weekend Gaps | 4 |
+<!-- AUTO-ASSETS:END -->
 
 ---
 
@@ -39,9 +55,9 @@ A zero-lookahead historical market replay workbench supporting **Bitcoin (`BTCUS
 
 Most charting replay tools only let you scrub candles without realistic margin and order execution, while exchange testnets force you to wait in real time. **Trader Trainer** bridges the gap:
 
-| Capability | Trader Trainer (`v0.3.2`) | TradingView Bar Replay | Generic Paper Simulators |
+| Capability | Trader Trainer | TradingView Bar Replay | Generic Paper Simulators |
 | :--- | :---: | :---: | :---: |
-| **Multi-Asset 1m Zero-Lookahead (`BTC` / `Gold` / `US100` / `US500` / `CN50`)** | Yes | Paid Tier | Rare |
+| **Multi-Asset 1m Zero-Lookahead Replay** | Yes | Paid (`$15–$60/mo`) | Rare |
 | **Isolated & Cross Margin (`1x`–`100x`) + `USD ↔ Base` Sizing** | Yes | No | Partial |
 | **Draggable On-Chart TP/SL/Limit Pills + `R:R` Position Tool** | Yes | Paid / Partial | Rare |
 | **Non-24/7 Weekend Close Modal & True Monday Open Gap Fills** | Yes | No | Rare |
