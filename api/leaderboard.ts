@@ -5,7 +5,7 @@ import { NeonQueryFunction, neon } from '@neondatabase/serverless';
 // Priority 2: Upstash / Vercel KV Redis REST API (KV_REST_API_URL / UPSTASH_REDIS_REST_URL)
 // Priority 3: Ephemeral in-memory fallback when running locally or before DB linking
 
-export type LeaderboardSymbol = 'BTCUSDT' | 'XAUUSD' | 'US100';
+export type LeaderboardSymbol = 'BTCUSDT' | 'XAUUSD' | 'US100' | 'US500';
 
 export interface LeaderboardEntry {
   id: string; // sessionId (deduplicates resubmissions of the same run)
@@ -103,7 +103,7 @@ async function ensurePgTable(sql: NeonQueryFunction<false, false>): Promise<void
 }
 
 function normalizeLbSymbol(raw: unknown): LeaderboardSymbol {
-  if (raw === 'XAUUSD' || raw === 'US100' || raw === 'BTCUSDT') return raw;
+  if (raw === 'XAUUSD' || raw === 'US100' || raw === 'US500' || raw === 'BTCUSDT') return raw;
   return 'BTCUSDT';
 }
 
@@ -169,7 +169,10 @@ async function queryEntries(params: {
   limit: number;
 }): Promise<{ entries: LeaderboardEntry[]; totalCount: number; storage: BackendStorageKind }> {
   const symFilter =
-    params.symbol === 'BTCUSDT' || params.symbol === 'XAUUSD' || params.symbol === 'US100'
+    params.symbol === 'BTCUSDT' ||
+    params.symbol === 'XAUUSD' ||
+    params.symbol === 'US100' ||
+    params.symbol === 'US500'
       ? params.symbol
       : null;
 

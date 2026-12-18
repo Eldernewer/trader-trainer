@@ -480,6 +480,8 @@ describe('Perpetual futures matching engine', () => {
     expect(resolveDukascopyDivisor('XAUUSD', 234567)).toBe(100);
     expect(resolveDukascopyDivisor('US100', 19500500)).toBe(1000);
     expect(resolveDukascopyDivisor('US100', 195005)).toBe(10);
+    expect(resolveDukascopyDivisor('US500', 5842500)).toBe(1000);
+    expect(resolveDukascopyDivisor('US500', 58425)).toBe(10);
 
     // Construct 2 raw 24-byte Dukascopy records: 1 valid Gold candle + 1 flat zero-vol weekend placeholder
     const buf = new ArrayBuffer(48);
@@ -513,7 +515,7 @@ describe('Perpetual futures matching engine', () => {
     expect(parsed[0]).toEqual([baseDaySec + 60, 2410.5, 2413.1, 2409.8, 2412.25, 12.5]);
   });
 
-  it('filters global leaderboard entries by asset symbol (BTCUSDT / XAUUSD / US100)', async () => {
+  it('filters global leaderboard entries by asset symbol (BTCUSDT / XAUUSD / US100 / US500)', async () => {
     const goldReq = new Request('http://localhost/api/leaderboard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.3' },
@@ -535,12 +537,41 @@ describe('Perpetual futures matching engine', () => {
     });
     expect((await leaderboardPOST(goldReq)).status).toBe(200);
 
+    const spxReq = new Request('http://localhost/api/leaderboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.4' },
+      body: JSON.stringify({
+        id: 'ses_lb_us500_1',
+        username: 'SPXTrader',
+        symbol: 'US500',
+        mode: 'SCENARIO',
+        scenarioId: 'us500_2020_circuit_breakers',
+        sessionLabel: '2020 · S&P 500 Four Circuit Breakers',
+        durationDays: 14,
+        returnPct: 12.6,
+        netPnl: 1260,
+        maxDrawdownPct: 2.4,
+        winRatePct: 60,
+        payoffRatio: 1.9,
+        closedTradeCount: 5,
+        totalExecutions: 10,
+      }),
+    });
+    expect((await leaderboardPOST(spxReq)).status).toBe(200);
+
     const goldOnly = (await (
       await leaderboardGET(new Request('http://localhost/api/leaderboard?symbol=XAUUSD'))
     ).json()) as { entries: { username: string; symbol: string }[] };
     expect(goldOnly.entries.length).toBeGreaterThanOrEqual(1);
     expect(goldOnly.entries.every((e) => e.symbol === 'XAUUSD')).toBe(true);
     expect(goldOnly.entries.some((e) => e.username === 'GoldBug')).toBe(true);
+
+    const spxOnly = (await (
+      await leaderboardGET(new Request('http://localhost/api/leaderboard?symbol=US500'))
+    ).json()) as { entries: { username: string; symbol: string }[] };
+    expect(spxOnly.entries.length).toBeGreaterThanOrEqual(1);
+    expect(spxOnly.entries.every((e) => e.symbol === 'US500')).toBe(true);
+    expect(spxOnly.entries.some((e) => e.username === 'SPXTrader')).toBe(true);
   });
 
   it('blocks cross-origin abuse on /api/market-data and /api/leaderboard and rejects spam scores', async () => {

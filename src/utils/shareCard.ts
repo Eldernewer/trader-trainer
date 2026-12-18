@@ -56,7 +56,9 @@ export function buildShareCopy(input: ShareCardInput): string {
         ? '#TraderTrainer #XAUUSD #Gold'
         : spec.symbol === 'US100'
           ? '#TraderTrainer #US100 #Nasdaq'
-          : '#TraderTrainer #BTC #CryptoTrading';
+          : spec.symbol === 'US500'
+            ? '#TraderTrainer #US500 #SPX #SPY'
+            : '#TraderTrainer #BTC #CryptoTrading';
     return [
       `Just finished a ${spec.symbol} replay session on ${PRODUCT_NAME} — "${sessionTitle}" (${modeTag})${rankSegment}`,
       `Return ${formatPct(stats.returnPct)} (${formatUSDT(stats.netPnl, true)} ${spec.quoteUnit}) | Max DD -${stats.maxDrawdownPct.toFixed(2)}% | Win Rate ${stats.winRatePct.toFixed(1)}% | Payoff ${payoffText}`,
@@ -76,7 +78,9 @@ export function buildShareCopy(input: ShareCardInput): string {
       ? '#TraderTrainer #XAUUSD #现货黄金 #交易复盘'
       : spec.symbol === 'US100'
         ? '#TraderTrainer #US100 #纳斯达克 #交易复盘'
-        : '#TraderTrainer #BTC #CryptoTrading #交易复盘';
+        : spec.symbol === 'US500'
+          ? '#TraderTrainer #US500 #标普500 #SPY #交易复盘'
+          : '#TraderTrainer #BTC #CryptoTrading #交易复盘';
 
   const lines = [
     `刚在 ${PRODUCT_NAME} 完成一局 ${spec.symbol}（${spec.nameZh}）历史回放复盘「${sessionTitle}」(${modeTag})${rankSegment}`,

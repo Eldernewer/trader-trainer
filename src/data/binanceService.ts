@@ -158,10 +158,10 @@ async function fetchBinancePreWarmTimeframe(tf: Timeframe, beforeSec: number): P
   return rows;
 }
 
-/* ==================== DUKASCOPY PROXY FETCHER (XAUUSD / US100) ==================== */
+/* ==================== DUKASCOPY PROXY FETCHER (XAUUSD / US100 / US500) ==================== */
 
 async function fetchDukascopyProxy(
-  symbol: 'XAUUSD' | 'US100',
+  symbol: 'XAUUSD' | 'US100' | 'US500',
   granularity: 'min' | 'hour' | 'day',
   year: number,
   month?: number,
@@ -206,7 +206,7 @@ async function fetchDukascopyProxy(
 }
 
 async function loadDukascopyDataset(
-  symbol: 'XAUUSD' | 'US100',
+  symbol: 'XAUUSD' | 'US100' | 'US500',
   startTimeSec: number,
   endTimeSec: number,
   streamStartSec: number,
@@ -394,6 +394,23 @@ function getHistoricalAnchor(symbol: MarketSymbol, year: number, month: number):
       baseSigma: 0.00062,
     };
   }
+  if (symbol === 'US500') {
+    const anchors: Record<number, number> = {
+      2019: 2950,
+      2020: month === 3 ? 2700 : 3380,
+      2021: 4250,
+      2022: month === 6 ? 3900 : month === 10 ? 3750 : 4100,
+      2023: month === 3 ? 3950 : 4380,
+      2024: month >= 8 ? 5500 : 5150,
+      2025: 5950,
+      2026: 6350,
+    };
+    return {
+      anchor: anchors[year] ?? 5200,
+      driftBias: 0.000014,
+      baseSigma: 0.00046,
+    };
+  }
 
   let anchor = 43000;
   let driftBias = 0;
@@ -434,7 +451,14 @@ function buildSyntheticFallbackDataset(
   const month = new Date(startTimeSec * 1000).getUTCMonth() + 1;
   const { anchor, driftBias, baseSigma } = getHistoricalAnchor(symbol, year, month);
 
-  const symSalt = symbol === 'XAUUSD' ? 0x51a3f2 : symbol === 'US100' ? 0x7c9b11 : 0x9e3779b9;
+  const symSalt =
+    symbol === 'XAUUSD'
+      ? 0x51a3f2
+      : symbol === 'US100'
+        ? 0x7c9b11
+        : symbol === 'US500'
+          ? 0x3b8e4d
+          : 0x9e3779b9;
   let seed = (streamStartSec ^ symSalt) >>> 0;
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -531,7 +555,7 @@ export async function loadMarketDataset(
 
   const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en';
 
-  if (symbol === 'XAUUSD' || symbol === 'US100') {
+  if (symbol === 'XAUUSD' || symbol === 'US100' || symbol === 'US500') {
     try {
       return await loadDukascopyDataset(
         symbol,

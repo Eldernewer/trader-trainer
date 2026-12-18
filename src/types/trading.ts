@@ -1,6 +1,6 @@
 export type Timeframe = '5m' | '15m' | '1h' | '4h' | '1d' | '1w';
 
-export type MarketSymbol = 'BTCUSDT' | 'XAUUSD' | 'US100';
+export type MarketSymbol = 'BTCUSDT' | 'XAUUSD' | 'US100' | 'US500';
 
 export const ALL_TIMEFRAMES: Timeframe[] = ['5m', '15m', '1h', '4h', '1d', '1w'];
 

@@ -6139,7 +6139,7 @@ input {
 /* ================= PR #2: MULTI-ASSET LAUNCHER, LEADERBOARD FILTER & WEEKEND MODAL ================= */
 .swiss-asset-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -6334,7 +6334,23 @@ input {
   justify-content: center;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
+  .swiss-asset-bar {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .swiss-asset-cell {
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 11px 14px;
+  }
+  .swiss-asset-cell:nth-child(2n) {
+    border-right: none;
+  }
+  .swiss-asset-cell:nth-last-child(-n + 2) {
+    border-bottom: none;
+  }
+}
+
+@media (max-width: 560px) {
   .swiss-asset-bar {
     grid-template-columns: 1fr;
   }
@@ -6346,6 +6362,9 @@ input {
   .swiss-asset-cell:last-child {
     border-bottom: none;
   }
+}
+
+@media (max-width: 900px) {
   .weekend-info-grid {
     grid-template-columns: 1fr;
   }

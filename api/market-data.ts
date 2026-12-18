@@ -1,20 +1,22 @@
 import lzma from 'lzma-purejs';
 
 // Vercel Serverless Proxy for Dukascopy historical binary `.bi5` candle feeds.
-// Supports Spot Gold (XAUUSD) and Nasdaq 100 CFD (USATECHIDXUSD -> US100).
+// Supports Spot Gold (XAUUSD), Nasdaq 100 CFD (USATECHIDXUSD -> US100), and S&P 500 CFD (USA500IDXUSD -> US500).
 // Responses for historical dates are cached at Vercel's Edge CDN (`s-maxage=31536000, immutable`).
 
-type ProxySymbol = 'XAUUSD' | 'US100';
+type ProxySymbol = 'XAUUSD' | 'US100' | 'US500';
 type ProxyGranularity = 'min' | 'hour' | 'day';
 
 const DUKASCOPY_INSTRUMENT: Record<ProxySymbol, string> = {
   XAUUSD: 'XAUUSD',
   US100: 'USATECHIDXUSD',
+  US500: 'USA500IDXUSD',
 };
 
 const PLAUSIBLE_BAND: Record<ProxySymbol, [number, number]> = {
   XAUUSD: [400, 12000],
   US100: [2000, 60000],
+  US500: [800, 15000],
 };
 
 const CANDIDATE_DIVISORS = [1000, 100, 10, 100000, 1];
@@ -152,8 +154,8 @@ export async function GET(request: Request): Promise<Response> {
     }
     const url = new URL(request.url);
     const symbolParam = (url.searchParams.get('symbol') || '').toUpperCase();
-    if (symbolParam !== 'XAUUSD' && symbolParam !== 'US100') {
-      return jsonResp({ error: 'Unsupported symbol. Use XAUUSD or US100.' }, 400);
+    if (symbolParam !== 'XAUUSD' && symbolParam !== 'US100' && symbolParam !== 'US500') {
+      return jsonResp({ error: 'Unsupported symbol. Use XAUUSD, US100, or US500.' }, 400);
     }
     const symbol: ProxySymbol = symbolParam;
 
