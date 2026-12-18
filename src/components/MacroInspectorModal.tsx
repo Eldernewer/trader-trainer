@@ -17,6 +17,7 @@ import {
   getMacroAssetMeta,
   getMacroCandlesAtClock,
 } from '../data/macroMarkets';
+import { MarketSymbol } from '../types/trading';
 import { buildLiveNewsFeed } from '../data/newsWire';
 import { formatUTC } from '../utils/format';
 import { useI18n } from '../i18n/I18nContext';
@@ -25,6 +26,7 @@ import { MacroModalViewId } from './MacroMonitorWidget';
 interface MacroInspectorModalProps {
   initialView: MacroModalViewId;
   currentClock: number;
+  symbol?: MarketSymbol;
   onClose: () => void;
 }
 
@@ -39,6 +41,7 @@ const LOOKBACK_OPTIONS = [
 export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
   initialView,
   currentClock,
+  symbol,
   onClose,
 }) => {
   const { lang, tr } = useI18n();
@@ -51,8 +54,8 @@ export const MacroInspectorModal: React.FC<MacroInspectorModalProps> = ({
 
   const snapshots = useMemo(() => getAllMacroSnapshots(currentClock, lang), [currentClock, lang]);
   const fullNews = useMemo(
-    () => buildLiveNewsFeed(currentClock, 40, lang),
-    [currentClock, lang]
+    () => buildLiveNewsFeed(currentClock, 40, lang, symbol),
+    [currentClock, lang, symbol]
   );
 
   const meta = useMemo(

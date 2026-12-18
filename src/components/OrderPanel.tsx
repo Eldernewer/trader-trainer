@@ -716,6 +716,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
       {!isMobileSheet && (
         <MacroMonitorWidget
           currentClock={currentClock}
+          symbol={assetSpec.symbol}
           newsPopupEnabled={newsPopupEnabled}
           onToggleNewsPopup={onToggleNewsPopup}
           onInspectView={onInspectMacro}

@@ -1,3 +1,5 @@
+import { MarketSymbol } from '../types/trading';
+
 export type NewsTag = '科技/AI' | '地缘' | '机构' | '监管' | '信贷' | '政策';
 
 export interface NewsFlashItem {
@@ -19,6 +21,8 @@ interface BilingualNewsRecord {
   text: string;
   textEn: string;
   urgent?: boolean;
+  /** Omit for Global macro/geopolitical events visible across all markets; specify symbols for market-scoped events */
+  scopes?: MarketSymbol[];
 }
 
 interface EraWireTemplate {
@@ -28,6 +32,20 @@ interface EraWireTemplate {
   text: string;
   textEn: string;
   urgent?: boolean;
+  /** Omit for Global macro headlines; specify symbols for market-scoped rolling wire */
+  scopes?: MarketSymbol[];
+}
+
+const CRYPTO_ONLY: MarketSymbol[] = ['BTCUSDT'];
+const US_EQUITIES: MarketSymbol[] = ['US100', 'US500'];
+const US_TECH_AND_CRYPTO: MarketSymbol[] = ['BTCUSDT', 'US100', 'US500'];
+const CHINA_ONLY: MarketSymbol[] = ['CN50'];
+const GOLD_ONLY: MarketSymbol[] = ['XAUUSD'];
+
+function matchesScope(scopes: MarketSymbol[] | undefined, symbol?: MarketSymbol): boolean {
+  if (!scopes || scopes.length === 0) return true; // Global layer
+  if (!symbol) return true; // Backwards-compatible unfiltered mode
+  return scopes.includes(symbol);
 }
 
 const TAG_EN_MAP: Record<NewsTag, string> = {
@@ -69,6 +87,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '头部矿池围绕协议分叉展开算力军备竞赛，部分机构抛售现货筹措算力资金。',
     textEn: 'Major mining pools battle over a contentious fork, prompting spot selling to fund hashrate.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2019_0618',
@@ -79,6 +98,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: 'Facebook 联合 Visa、Mastercard 等 28 家机构发布 Libra 全球支付网络计划，引发多国央行警觉。',
     textEn: 'Facebook and 28 partners including Visa and Mastercard launch the Libra payment initiative, drawing swift central bank scrutiny.',
     urgent: true,
+    scopes: US_TECH_AND_CRYPTO,
   },
   {
     id: 'ev_2019_0914',
@@ -99,9 +119,42 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '高层集体学习强调把区块链作为核心技术自主创新重要突破口，亚洲市场做多情绪沸腾。',
     textEn: 'Top leadership emphasizes blockchain as a core innovation priority, igniting aggressive risk-on flows across Asia.',
     urgent: true,
+    scopes: ['BTCUSDT', 'CN50'],
   },
 
   // 2020
+  {
+    id: 'ev_2020_0123_cn',
+    time: uTime('2020-01-23', 2, 0),
+    tag: '地缘',
+    title: '武汉启动离汉通道管控，春节前避险骤升',
+    titleEn: 'Wuhan Enters Lockdown Ahead of Lunar New Year',
+    text: '国内突发公共卫生事件升级，春节长假休市在即，离岸中国资产与全球避险品种剧烈波动。',
+    textEn: 'Public health emergency escalates ahead of the Lunar New Year holiday, sparking sharp selloffs in offshore China proxies.',
+    urgent: true,
+  },
+  {
+    id: 'ev_2020_0202_cn',
+    time: uTime('2020-02-02', 9, 30),
+    tag: '政策',
+    title: '央行宣布节后首日投放 1.2 万亿流动性',
+    titleEn: 'PBOC Pledges RMB 1.2T Liquidity Injection for Reopen',
+    text: '中国央行宣布开展 1.2 万亿元公开市场逆回购操作并下调利率 10bp，全力维护节后金融市场稳定。',
+    textEn: 'PBOC announces a RMB 1.2T reverse-repo liquidity injection and 10bp rate cut to stabilize markets on reopening.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
+  {
+    id: 'ev_2020_0203_cn',
+    time: uTime('2020-02-03', 7, 10),
+    tag: '机构',
+    title: '北向资金节后首日逆势狂买近 200 亿元',
+    titleEn: 'Northbound Foreign Flows Surge RMB 20B on Reopen',
+    text: 'A 股节后恐慌大幅低开后，外资借道沪深股通单日逆势净买入创历史同期新高，蓝筹龙头迅速企稳。',
+    textEn: 'Despite a deep gap-down open, foreign investors buy nearly RMB 20B via Stock Connect, stabilizing China blue chips.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
   {
     id: 'ev_2020_0309',
     time: uTime('2020-03-09', 6, 30),
@@ -161,6 +214,18 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '区块高度 630,000 顺利出块，全网新增供应速率正式减半，矿工淘汰与资本重组加速。',
     textEn: 'Block 630,000 cuts block subsidy in half, accelerating miner consolidation and structural supply tightening.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
+  },
+  {
+    id: 'ev_2020_0706_cn',
+    time: uTime('2020-07-06', 2, 30),
+    tag: '政策',
+    title: '官媒发声倡导“健康牛”，券商大金融井喷',
+    titleEn: 'State Media Highlights Healthy Bull Market, Brokers Surge',
+    text: '权威财经头版强调资本市场繁荣重要性，沪深两市成交迅速放大破 1.5 万亿，权重蓝筹逼空拉升。',
+    textEn: 'Front-page state media commentary fuels onshore turnover past RMB 1.5T as financials and A50 heavyweights surge.',
+    urgent: true,
+    scopes: CHINA_ONLY,
   },
   {
     id: 'ev_2020_1021',
@@ -171,6 +236,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '支付巨头 PayPal 宣布向旗下数亿用户开放数字资产买卖及商户结算通道。',
     textEn: 'Payments giant PayPal rolls out crypto buying, holding, and merchant checkout to hundreds of millions of accounts.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2020_1109',
@@ -191,6 +257,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: 'Ruffer、One River 等传统资管机构相继披露数亿美元级数字资产配置头寸。',
     textEn: 'Traditional asset managers Ruffer and One River reveal major institutional digital-asset positions.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
 
   // 2021
@@ -203,6 +270,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '美股散户抱团逼空 Melvin Capital 等明星对冲基金，多家券商紧急限制交易引发流动性外溢。',
     textEn: 'Coordinated retail squeeze forces hedge fund deleveraging as brokers restrict trading, spilling volatility across markets.',
     urgent: true,
+    scopes: US_TECH_AND_CRYPTO,
   },
   {
     id: 'ev_2021_0208',
@@ -213,6 +281,29 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '特斯拉向美国 SEC 递交年报披露已购入 15 亿美元数字资产并计划探索商业支付场景。',
     textEn: 'SEC 10-K filing reveals Tesla purchased $1.5B in digital assets and plans to explore commercial payment support.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
+  },
+  {
+    id: 'ev_2021_0218_cn',
+    time: uTime('2021-02-18', 1, 30),
+    tag: '政策',
+    title: '央行节后净回笼 2600 亿，核心抱团资产冲高回落',
+    titleEn: 'PBOC Drains Liquidity Post-Holiday, Core Blue Chips Reverse',
+    text: '节后首个交易日央行净回笼流动性释放边际收紧信号，高估值白酒与新能源权重股遭集中兑现。',
+    textEn: 'Net liquidity drain on post-holiday open triggers heavy profit-taking across crowded China consumer & EV leaders.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
+  {
+    id: 'ev_2021_0224_cn',
+    time: uTime('2021-02-24', 3, 15),
+    tag: '政策',
+    title: '香港宣布上调股票交易印花税率',
+    titleEn: 'Hong Kong Raises Equity Stamp Duty Rate',
+    text: '港府预算案宣布将股票印花税由 0.1% 上调至 0.13%，南向与北向资金情绪共振承压。',
+    textEn: 'Hong Kong raises stock stamp duty from 0.1% to 0.13%, weighing heavily on China-HK cross-border flows.',
+    urgent: true,
+    scopes: CHINA_ONLY,
   },
   {
     id: 'ev_2021_0323',
@@ -233,6 +324,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '美国最大合规加密交易平台 Coinbase 正式登陆公开资本市场，行业估值迎来里程碑时刻。',
     textEn: 'COIN debuts on Nasdaq in a landmark public-market milestone for regulated digital-asset exchanges.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2021_0512',
@@ -243,6 +335,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '特斯拉 CEO 以矿场化石能源消耗担忧为由叫停购车支付选项，市场情绪骤然转向。',
     textEn: 'Elon Musk cites fossil-fuel energy usage concerns, halting vehicle payments and abruptly flipping sentiment.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2021_0518',
@@ -253,6 +346,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '互金协会、银行业协会与支付清算协会联合发文，明确金融机构不得开展相关交易清算服务。',
     textEn: 'Joint industry notice bars domestic financial institutions from offering crypto clearing or settlement services.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2021_0519',
@@ -263,6 +357,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '多平台借贷抵押品逼近清算线，部分交易终端出现高并发撮合延迟，恐慌盘集中出清。',
     textEn: 'Leveraged collateral hits liquidation thresholds across venues amid matching-engine congestion.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2021_0521',
@@ -273,6 +368,29 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '金融委会议明确表态打击比特币挖矿和交易行为，头部矿场启动向北美与中亚迁移计划。',
     textEn: 'Financial Stability Committee calls for crackdown on mining and trading, kicking off a global hash migration.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
+  },
+  {
+    id: 'ev_2021_0724_cn',
+    time: uTime('2021-07-24', 10, 0),
+    tag: '监管',
+    title: '“双减”文件落地，平台与成长股风险偏好骤降',
+    titleEn: 'China Sweeping Education Reform Rattles Offshore Sentiment',
+    text: '校外培训监管新规正式发布，外资担忧行业政策不确定性并集中削减中国成长股敞口。',
+    textEn: 'Strict tutoring sector overhaul spurs broad foreign de-risking across China tech and growth heavyweights.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
+  {
+    id: 'ev_2021_0920_cn',
+    time: uTime('2021-09-20', 4, 30),
+    tag: '信贷',
+    title: '头部房企离岸美元债兑付承压引发信用担忧',
+    titleEn: 'Major China Property Developer Debt Fears Rattle Markets',
+    text: '大型民营房企流动性危机持续发酵，香港地产金融板块重挫并牵动离岸中国资产风险溢价走阔。',
+    textEn: 'Escalating offshore bond default fears weigh on Asian banks, developers, and broader China risk appetite.',
+    urgent: true,
+    scopes: ['CN50', 'XAUUSD', 'US500'],
   },
   {
     id: 'ev_2021_1019',
@@ -283,6 +401,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: 'ProShares 期货 ETF 在纽交所正式挂牌，传统退休金与券商资金迎来合规敞口。',
     textEn: 'ProShares futures ETF lists on NYSE with record day-one volume, opening brokerage access.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
 
   // 2022
@@ -297,6 +416,17 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     urgent: true,
   },
   {
+    id: 'ev_2022_0316_cn',
+    time: uTime('2022-03-16', 5, 30),
+    tag: '政策',
+    title: '国务院金融委专题会议强力发声稳预期',
+    titleEn: 'China Financial Stability Committee Vows Market Support',
+    text: '会议明确积极出台对市场有利的政策并妥善推进平台经济整改，中概股与 A50 瞬间绝地暴拉。',
+    textEn: 'Top economic officials pledge market-friendly policies and orderly tech oversight, sparking a massive China short squeeze.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
+  {
     id: 'ev_2022_0509',
     time: uTime('2022-05-09', 20, 0),
     tag: '信贷',
@@ -305,6 +435,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: 'Anchor 协议爆发巨额挤兑，UST 跌破 0.90 美元锚定线，Luna Foundation Guard 紧急动用储备护盘。',
     textEn: 'Heavy Anchor withdrawals send UST below $0.90 as LFG deploys emergency reserves to defend the peg.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2022_0512',
@@ -315,6 +446,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '多家加密对冲基金与借贷平台暴露巨额无抵押风险敞口，行业信用收缩全面开启。',
     textEn: 'Uncollateralized lending exposure at funds and desks triggers an industry-wide credit contraction.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2022_0613',
@@ -325,6 +457,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '管理资产曾超百亿美元的 Celsius 因极端流动性错配暂停全部提款与转账功能。',
     textEn: 'Citing extreme market conditions, Celsius halts all customer withdrawals and transfers.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2022_0928',
@@ -337,6 +470,39 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     urgent: true,
   },
   {
+    id: 'ev_2022_1024_cn',
+    time: uTime('2022-10-24', 5, 0),
+    tag: '机构',
+    title: '北向资金单日净流出近 180 亿创纪录',
+    titleEn: 'Record RMB 18B Northbound Outflow Hits China Blue Chips',
+    text: '海外长线基金情绪降至冰点集中抛售权重蓝筹，消费与互联网巨头遭遇恐慌性流动性踩踏。',
+    textEn: 'Global funds slash China allocations at a record single-day pace, sending A50 heavyweights into capitulation.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
+  {
+    id: 'ev_2022_1104_cn',
+    time: uTime('2022-11-04', 2, 15),
+    tag: '政策',
+    title: '防疫优化与稳增长预期发酵点燃外资回流',
+    titleEn: 'Reopening Optimism Sparks Massive China Equity Rebound',
+    text: '市场博弈防控政策边际优化叠加消费复苏预期，北向资金单日回流近百亿拉爆空头仓位。',
+    textEn: 'Growing reopening expectations ignite aggressive short covering and nearly RMB 10B in Stock Connect inflows.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
+  {
+    id: 'ev_2022_1111_cn',
+    time: uTime('2022-11-11', 6, 30),
+    tag: '政策',
+    title: '精准防控“二十条”叠加金融支持地产“十六条”',
+    titleEn: 'China Unveils 20-Point COVID Easing & 16-Point Property Rescue',
+    text: '卫健委公布优化防控二十条措施，同时央行与银保监会联合出台金融 16 条托底房企融资。',
+    textEn: 'Officials roll out sweeping COVID adjustments alongside a 16-point credit rescue package for property developers.',
+    urgent: true,
+    scopes: ['CN50', 'XAUUSD'],
+  },
+  {
     id: 'ev_2022_1106',
     time: uTime('2022-11-06', 15, 45),
     tag: '机构',
@@ -345,6 +511,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: 'Alameda 资产负债表泄露后，Binance CEO 公开表示将逐步出清账面剩余 FTT，交易所信任危机点燃。',
     textEn: 'Following leaked Alameda balance sheet reports, Binance says it will unwind its remaining FTT stake.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2022_1108',
@@ -355,6 +522,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '链上追踪显示 FTX 热钱包流出暂停，用户提币积压，市场担忧其存在数十亿美元资金缺口。',
     textEn: 'On-chain trackers flag stalled FTX hot-wallet outflows as fears grow over a multi-billion solvency hole.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2022_1108_2',
@@ -365,6 +533,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '两大交易所突发达成紧急收购尽调意向，多空博弈白热化，盘面出现极端双向插针。',
     textEn: 'Emergency rescue LOI triggers violent two-way whipsaws as traders price deal-completion odds.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2022_1109',
@@ -375,6 +544,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '尽职调查发现挪用客户资金及监管调查问题超出可控范围，救助方案彻底告吹。',
     textEn: 'Due diligence cites mishandled customer funds and agency probes, collapsing the rescue bid.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2022_1111',
@@ -385,6 +555,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: 'SBF 辞去 CEO 职务，超 130 家关联实体正式进入美国破产保护程序，机构对手方风险扩散。',
     textEn: 'CEO resigns as 130+ affiliated entities enter US bankruptcy protection, spreading counterparty contagion.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2022_1130',
@@ -395,6 +566,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '对话式大语言模型 ChatGPT 上线即引发全球开发者与资本市场震动，新一轮 AI 算力竞赛拉开序幕。',
     textEn: 'Conversational LLM goes viral overnight, kicking off a global AI infrastructure and CapEx race.',
     urgent: true,
+    scopes: US_TECH_AND_CRYPTO,
   },
 
   // 2023
@@ -417,6 +589,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: 'USDC 发行商确认部分现金储备存放于倒闭银行，二级市场出现恐慌性换仓与脱钩。',
     textEn: 'USDC issuer discloses stuck cash reserves, sparking weekend stablecoin depeg and panic rotations.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2023_0312',
@@ -437,6 +610,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '英伟达数据中心营收展望远超华尔街预期逾 50%，全球云厂商加速抢购 H100 算力集群。',
     textEn: 'Data-center revenue guidance beats Street estimates by 50%+, driving hyperscalers to scramble for H100 GPUs.',
     urgent: true,
+    scopes: US_TECH_AND_CRYPTO,
   },
   {
     id: 'ev_2023_0615',
@@ -447,6 +621,29 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '全球最大资管巨头 BlackRock 向美 SEC 提交 iShares 现货 ETF 文件并引入监控共享协议。',
     textEn: 'World’s largest asset manager submits iShares spot ETF filing with surveillance-sharing terms.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
+  },
+  {
+    id: 'ev_2023_0724_cn',
+    time: uTime('2023-07-24', 11, 0),
+    tag: '政策',
+    title: '政治局会议首提“活跃资本市场，提振信心”',
+    titleEn: 'Politburo Pledges to Invigorate Capital Markets',
+    text: '高层会议定调适时调整优化房地产政策并首次明确活跃资本市场，离岸 A50 盘后直线拉升。',
+    textEn: 'Top policymakers promise targeted property easing and capital-market support, lifting offshore China A50 sharply.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
+  {
+    id: 'ev_2023_0827_cn',
+    time: uTime('2023-08-27', 10, 0),
+    tag: '政策',
+    title: '财政部宣布证券交易印花税减半征收',
+    titleEn: 'China Halves Stock Trading Stamp Duty',
+    text: '印花税减半叠加证监会收紧 IPO 节奏与大股东减持四箭齐发，A 股与 A50 开盘大幅高开。',
+    textEn: 'Finance Ministry cuts equity stamp duty by 50% alongside tighter IPO and insider-selling curbs.',
+    urgent: true,
+    scopes: CHINA_ONLY,
   },
   {
     id: 'ev_2023_1117',
@@ -457,6 +654,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: 'OpenAI 董事会突然宣布罢免 CEO Sam Altman，微软及硅谷 AI 生态盘后剧烈震动。',
     textEn: 'Surprise Friday board shakeup jolts Microsoft and AI-linked equities in after-hours trading.',
     urgent: true,
+    scopes: US_EQUITIES,
   },
 
   // 2024
@@ -469,6 +667,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '贝莱德、富达、Ark 等多家资管巨头提交最终 S-1 修订文件，管理费率低至 0.20%-0.25%。',
     textEn: 'BlackRock, Fidelity, and Ark amend S-1 filings in an aggressive fee war down to 0.20%–0.25%.',
     urgent: false,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2024_0109',
@@ -479,6 +678,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: 'SEC 主席随后紧急澄清尚未正式批准现货 ETF，假消息引发全网数亿美元多空瞬间双杀。',
     textEn: 'Chair Gensler quickly clarifies no approval has been granted yet after a violent two-way liquidation wick.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2024_0110',
@@ -489,6 +689,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '历经十年博弈，贝莱德 IBIT、富达 FBTC 等 11 只现货比特币 ETF 获批次日挂牌交易。',
     textEn: 'Landmark ruling clears IBIT, FBTC, and 9 peers to begin trading on US exchanges the following morning.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2024_0111',
@@ -499,6 +700,18 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: 'IBIT 与 FBTC 吸引巨量传统券商买盘，但 GBTC 折价套利盘集中赎回形成短期多空对冲。',
     textEn: 'Heavy inflows into IBIT and FBTC collide with GBTC arbitrage redemptions, creating choppy two-way flow.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
+  },
+  {
+    id: 'ev_2024_0206_cn',
+    time: uTime('2024-02-06', 2, 15),
+    tag: '机构',
+    title: '中央汇金宣布扩大 ETF 增持范围力挺大盘',
+    titleEn: 'Central Huijin Expands ETF Purchases to Stabilize A-Shares',
+    text: '国家队明确加大宽基 ETF 增持力度并承诺持续入市，A50 与沪深权重股迅速脱离低谷。',
+    textEn: 'State-backed sovereign fund pledges broader ETF buying across China benchmarks, reversing panic selling.',
+    urgent: true,
+    scopes: CHINA_ONLY,
   },
   {
     id: 'ev_2024_0318',
@@ -509,6 +722,18 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '黄仁勋主题演讲展示 B200 算力平台，AI 基础设施投资叙事再度强化全球科技股风险偏好。',
     textEn: 'Jensen Huang reveals next-gen B200 compute platform, reinforcing global AI CapEx risk appetite.',
     urgent: true,
+    scopes: US_TECH_AND_CRYPTO,
+  },
+  {
+    id: 'ev_2024_0405_gold',
+    time: uTime('2024-04-05', 8, 30),
+    tag: '机构',
+    title: '全球多国央行连续增持黄金储备创历史纪录',
+    titleEn: 'Global Central Banks Extend Record Gold Buying Streak',
+    text: '新兴市场与多国央行持续分散外汇储备，实物黄金买盘叠加地缘避险推动金价强势突破。',
+    textEn: 'Reserve diversification by emerging-market central banks fuels relentless physical demand in bullion.',
+    urgent: true,
+    scopes: GOLD_ONLY,
   },
   {
     id: 'ev_2024_0420',
@@ -519,6 +744,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '区块高度 840,000 出块完成，区块奖励降至 3.125 BTC，算力难度与矿企并购进入新阶段。',
     textEn: 'Block subsidy drops to 3.125 BTC, ushering in a new phase of miner efficiency and M&A.',
     urgent: true,
+    scopes: CRYPTO_ONLY,
   },
   {
     id: 'ev_2024_0805',
@@ -541,6 +767,38 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     urgent: true,
   },
   {
+    id: 'ev_2024_0924_cn',
+    time: uTime('2024-09-24', 1, 20),
+    tag: '政策',
+    title: '央行联合金监与证监会打出“9·24”重磅组合拳',
+    titleEn: 'PBOC Unveils Landmark 924 Stimulus & RMB 800B Equity Tools',
+    text: '中国央行宣布降准 50bp、降息 20bp、下调存量房贷利率，并首次创设 5000 亿互换便利与 3000 亿回购再贷款。',
+    textEn: 'PBOC cuts RRR 50bp, trims policy & mortgage rates, and launches RMB 800B in dedicated stock-market liquidity facilities.',
+    urgent: true,
+  },
+  {
+    id: 'ev_2024_0926_cn',
+    time: uTime('2024-09-26', 4, 40),
+    tag: '政策',
+    title: '政治局会议定调“促进房地产市场止跌回稳”',
+    titleEn: 'Politburo Vows to Halt Property Slide & Boost Fiscal Support',
+    text: '罕见在 9 月召开经济主题政治局会议，强调加大财政逆周期调节与引导中长期资金入市，A50 持续逼空大涨。',
+    textEn: 'Rare economic Politburo session commits to halting the property downturn and deploying forceful fiscal stimulus.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
+  {
+    id: 'ev_2024_1008_cn',
+    time: uTime('2024-10-08', 2, 15),
+    tag: '政策',
+    title: '发改委节后发布会落地，天量成交下获利盘涌出',
+    titleEn: 'NDRC Briefing Sparks Violent Profit-Taking After Record Open',
+    text: '节后首日 A 股全线逼近涨停开盘、两市成交飙破 3.4 万亿，因未宣布新增大规模财政数字，外盘 A50 剧烈回调。',
+    textEn: 'After a limit-up onshore open on record RMB 3.4T turnover, absence of fresh fiscal numbers triggers a sharp A50 pullback.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
+  {
     id: 'ev_2024_1106',
     time: uTime('2024-11-06', 6, 30),
     tag: '政策',
@@ -550,6 +808,17 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     textEn: 'Markets aggressively price pro-growth deregulation and tax policy, pulling institutional flows into risk assets.',
     urgent: true,
   },
+  {
+    id: 'ev_2024_1108_cn',
+    time: uTime('2024-11-08', 8, 10),
+    tag: '政策',
+    title: '全国人大常委会批准 10 万亿元地方化债方案',
+    titleEn: 'China Approves RMB 10T Local Government Debt Swap Package',
+    text: '财政部宣布直接增加地方化债资源 10 万亿元，大幅缓解城投隐性债务压力，市场聚焦后续消费刺激细则。',
+    textEn: 'Lawmakers greenlight RMB 10T in local debt-swap relief to ease fiscal stress while markets await direct demand stimulus.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
 
   // 2025
   {
@@ -558,9 +827,31 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     tag: '科技/AI',
     title: 'DeepSeek 低成本大模型冲击全球 AI 算力估值',
     titleEn: 'DeepSeek Efficiency Shock Rattles AI Compute Valuations',
-    text: '开源推理模型大幅压低训练算力门槛引发华尔街重估英伟达及 AI 数据中心资本开支逻辑。',
-    textEn: 'Low-cost open reasoning model forces Wall Street to reassess GPU hyperscaler CapEx multiples.',
+    text: '开源推理模型大幅压低训练算力门槛引发华尔街重估英伟达算力逻辑，同时点燃中国科技资产重估潮。',
+    textEn: 'Low-cost open reasoning model pressures US GPU multiples while sparking a fierce rerating across China AI & tech.',
     urgent: true,
+  },
+  {
+    id: 'ev_2025_0217_cn',
+    time: uTime('2025-02-17', 4, 30),
+    tag: '政策',
+    title: '民营企业座谈会释放强力支持科技与民企信号',
+    titleEn: 'High-Level Private Sector Symposium Boosts China Tech Sentiment',
+    text: '多家头部科技与新能源民企掌门人出席高层座谈会，政策暖风推动港股与 A50 科技权重延续强势。',
+    textEn: 'Top tech and EV founders attend landmark Beijing symposium, fueling institutional inflows into China growth benchmarks.',
+    urgent: true,
+    scopes: CHINA_ONLY,
+  },
+  {
+    id: 'ev_2025_0305_cn',
+    time: uTime('2025-03-05', 1, 30),
+    tag: '政策',
+    title: '政府工作报告将赤字率提高至 4% 创近年新高',
+    titleEn: 'China Lifts Fiscal Deficit Target to 4% at Two Sessions',
+    text: '两会明确实施更加积极的财政政策与适度宽松货币政策，安排超长期特别国债加码消费换新与新质生产力。',
+    textEn: 'Two Sessions raises the fiscal deficit ratio to 4% alongside ultra-long treasury issuance for consumption and AI upgrades.',
+    urgent: true,
+    scopes: CHINA_ONLY,
   },
   {
     id: 'ev_2025_0328',
@@ -571,6 +862,7 @@ const CURATED_HISTORICAL_EVENTS: BilingualNewsRecord[] = [
     text: '背靠英伟达的 GPU 云基建商 CoreWeave 上市定价谨慎，市场密切审视 AI 算力租赁商业回报率。',
     textEn: 'Nvidia-backed AI infrastructure provider prices cautiously as investors scrutinize GPU rental ROI.',
     urgent: true,
+    scopes: US_EQUITIES,
   },
 ];
 
@@ -603,6 +895,7 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       titleEn: 'Institutional Custody Rails Expand',
       text: '富达数字资产等传统金融机构推进合规冷存储托管服务，家族办公室调研咨询量上升。',
       textEn: 'Fidelity Digital Assets and peers expand regulated cold custody as family-office inquiries rise.',
+      scopes: CRYPTO_ONLY,
     },
     {
       tag: '监管',
@@ -610,6 +903,31 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       titleEn: 'Lawmakers Hold Hearings on Stablecoin Oversight',
       text: '国会金融服务委员会围绕跨境支付合规与反洗钱标准召开听证会，强调穿透式监管框架。',
       textEn: 'Financial Services Committee reviews cross-border payment compliance and AML reserve rules.',
+      scopes: CRYPTO_ONLY,
+    },
+    {
+      tag: '政策',
+      title: '中国央行开展 MLF 操作并释放稳增长信号',
+      titleEn: 'PBOC Conducts MLF Liquidity Operation to Support Credit',
+      text: '央行通过中期借贷便利呵护银行间流动性，商业银行 LPR 报价与实体信贷投放节奏成为 A 股焦点。',
+      textEn: 'PBOC adds medium-term liquidity via MLF as onshore traders monitor LPR guidance and credit impulse.',
+      scopes: CHINA_ONLY,
+    },
+    {
+      tag: '机构',
+      title: 'MSCI 扩容推进，北向资金持续布局 A 股核心蓝筹',
+      titleEn: 'MSCI Weighting Expansion Drives Northbound Blue-Chip Flows',
+      text: '外资被动与主动基金借道沪深股通增配消费与大金融龙头，权重股成交活跃度显著抬升。',
+      textEn: 'Passive and active foreign funds allocate into China consumer and banking leaders via Stock Connect.',
+      scopes: CHINA_ONLY,
+    },
+    {
+      tag: '政策',
+      title: '专项债发行提速助推国内基建与制造预期',
+      titleEn: 'Local Special Bond Issuance Accelerates Infrastructure Spend',
+      text: '财政部加快地方政府专项债券发行落地，基建、工程机械与上游周期板块景气度回暖。',
+      textEn: 'Faster local special-bond deployment bolsters domestic infrastructure and industrial demand outlook.',
+      scopes: CHINA_ONLY,
     },
     {
       tag: '信贷',
@@ -671,6 +989,31 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       titleEn: 'SEC Chair Reiterates Exchange Registration Push',
       text: '美 SEC 强调大部分代币发行与借贷产品属于证券监管范畴，交易所面临更高合规审查压力。',
       textEn: 'SEC emphasizes securities framework for token offerings and yield products, tightening enforcement.',
+      scopes: CRYPTO_ONLY,
+    },
+    {
+      tag: '政策',
+      title: '国内地产融资“三道红线”与保交楼进展受瞩目',
+      titleEn: 'China Property Deleveraging & Presale Support Stay in Focus',
+      text: '房企销售回款与银行按揭投放节奏分化，地产链信用修复程度持续牵动大金融权重估值。',
+      textEn: 'Diverging developer cash flows and mortgage approvals remain a key swing factor for China financials.',
+      scopes: CHINA_ONLY,
+    },
+    {
+      tag: '监管',
+      title: '互联网平台反垄断与数据合规进入常态化阶段',
+      titleEn: 'China Platform Economy Antitrust & Data Rules Tighten',
+      text: '市场密切追踪头部互联网与科技权重股合规整改节点，港股与 A 股成长板块风险溢价抬升。',
+      textEn: 'Investors track compliance milestones across major Chinese internet platforms as risk premiums widen.',
+      scopes: CHINA_ONLY,
+    },
+    {
+      tag: '机构',
+      title: '新能源与锂电龙头排产数据超预期引资金博弈',
+      titleEn: 'China EV & Battery Leaders Report Strong Shipment Schedules',
+      text: '宁德时代与比亚迪产业链景气度领跑制造业，公募基金在消费白马与新能源权重间加速调仓。',
+      textEn: 'Strong domestic EV and battery output drives institutional rotation between consumer and green-tech leaders.',
+      scopes: CHINA_ONLY,
     },
     {
       tag: '机构',
@@ -731,6 +1074,7 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       titleEn: 'Asset Managers Refine Spot ETF Cash-Create Mechanics',
       text: '贝莱德、富达、景顺等机构与 SEC 交易和市场部进行多轮技术沟通，讨论现金申赎机制。',
       textEn: 'BlackRock, Fidelity, and Invesco hold technical meetings with SEC Trading & Markets staff.',
+      scopes: CRYPTO_ONLY,
     },
     {
       tag: '科技/AI',
@@ -746,6 +1090,31 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       titleEn: 'EU Advances MiCA Stablecoin Reserve Standards',
       text: '欧洲银行管理局启动稳定币发行商储备审计细则征求意见，合规牌照门槛进一步明晰。',
       textEn: 'European Banking Authority opens consultation on issuer liquidity and licensing rules.',
+      scopes: CRYPTO_ONLY,
+    },
+    {
+      tag: '政策',
+      title: '中国央行引导 LPR 下行，一二线城市优化限购政策',
+      titleEn: 'China Cuts LPR as Tier-1 Cities Ease Housing Curbs',
+      text: '多地落地“认房不认贷”并下调首付比例，市场评估稳内需政策对消费与银行信贷的拉动斜率。',
+      textEn: 'Lower mortgage benchmarks and relaxed down-payment rules test domestic housing and consumer demand recovery.',
+      scopes: CHINA_ONLY,
+    },
+    {
+      tag: '机构',
+      title: '“中特估”高股息央国企获险资与长线资金青睐',
+      titleEn: 'High-Dividend China SOEs Draw Insurance & Sovereign Bids',
+      text: '四大行、能源与运营商等高股息权重展现防御韧性，机构围绕高分红与顺周期资产展开拉锯。',
+      textEn: 'State-owned banks, energy, and telecom giants attract defensive dividend flows amid choppy growth sentiment.',
+      scopes: CHINA_ONLY,
+    },
+    {
+      tag: '机构',
+      title: '新兴市场央行持续增持黄金对冲美元敞口',
+      titleEn: 'Emerging-Market Central Banks Accelerate Bullion Buying',
+      text: '世界黄金协会季度报告显示官方购金需求维持高位，实物买盘为贵金属提供坚实底部支撑。',
+      textEn: 'World Gold Council data highlights resilient official-sector bullion demand cushioning dips.',
+      scopes: GOLD_ONLY,
     },
     {
       tag: '机构',
@@ -763,6 +1132,7 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       text: 'AI 算力云新贵以数万张高端 GPU 作为抵押向华尔街私募信贷融资数十亿美元，市场热议 AI 基建杠杆周期。',
       textEn: 'Neocloud operators raise billions against GPU clusters, sparking debate over AI infrastructure leverage.',
       urgent: true,
+      scopes: US_TECH_AND_CRYPTO,
     },
     {
       tag: '科技/AI',
@@ -771,6 +1141,7 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       text: '亚洲供应链调研聚焦 GB200 液冷机柜出货节奏与散热模组瓶颈，牵动全球 AI 硬件链神经。',
       textEn: 'Asia channel checks focus on GB200 thermal bottlenecks and hyperscaler rack shipment timing.',
       urgent: true,
+      scopes: US_EQUITIES,
     },
     {
       tag: '科技/AI',
@@ -778,6 +1149,7 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       titleEn: 'Hyperscalers Lock In Nuclear Power Deals for AI',
       text: '微软、亚马逊与谷歌相继锁定核电与燃气轮机长期购电协议，电力基建成为 AI 扩张核心瓶颈。',
       textEn: 'Microsoft, Amazon, and Google sign long-term nuclear power contracts as grid capacity tightens.',
+      scopes: US_EQUITIES,
     },
     {
       tag: '政策',
@@ -793,6 +1165,7 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       titleEn: 'Major Wirehouses Open Spot ETF Access to Wealth Advisors',
       text: '摩根士丹利、富国银行等投行逐步放宽合规白名单，允许高净值客户配置数字资产 ETF。',
       textEn: 'Morgan Stanley and peer brokerage desks expand approved lists for high-net-worth ETF allocations.',
+      scopes: CRYPTO_ONLY,
     },
     {
       tag: '地缘',
@@ -807,6 +1180,7 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       titleEn: 'Frontier Labs Pivot to Test-Time Compute Reasoning',
       text: '前沿大模型转向测试时计算（Test-Time Compute）范式，云端推理算力消耗呈指数级增长。',
       textEn: 'Next-gen reasoning models accelerate cloud inference demand across hyperscaler clusters.',
+      scopes: US_EQUITIES,
     },
     {
       tag: '信贷',
@@ -821,6 +1195,7 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       titleEn: 'Sovereign Funds & Corporates Diversify Treasury Holdings',
       text: '中东主权基金与多家纳斯达克上市科技公司披露增加另类资产及 AI 基建股权直投比例。',
       textEn: 'Middle East sovereign allocators and Nasdaq corporates disclose fresh alternative & AI-infra stakes.',
+      scopes: US_TECH_AND_CRYPTO,
     },
     {
       tag: '监管',
@@ -828,6 +1203,7 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       titleEn: 'US Congress Advances Bipartisan Stablecoin Framework',
       text: '参众两院金融委员会就支付型稳定币联邦牌照与储备透明度条款达成阶段性共识。',
       textEn: 'Bipartisan committees near consensus on federal licensing and 1:1 reserve audit requirements.',
+      scopes: CRYPTO_ONLY,
     },
     {
       tag: '科技/AI',
@@ -836,6 +1212,7 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       text: '华尔街关注传统芯片巨头代工业务重组及核心高管接班计划，行业格局面临深度洗牌。',
       textEn: 'Investors weigh restructuring scenarios and executive succession across legacy semiconductor leaders.',
       urgent: true,
+      scopes: US_EQUITIES,
     },
     {
       tag: '政策',
@@ -843,6 +1220,47 @@ const ERA_WIRE_POOLS: Record<'2018_2020' | '2021_2022' | '2023' | '2024_2025', E
       titleEn: 'Weak 30Y Treasury Auction Reignites Deficit Debate',
       text: '30 年期长债拍卖海外间接认购比例波动，债券义警重新审视财政扩张可持续性。',
       textEn: 'Soft indirect demand at the long-bond auction puts fiscal deficit trajectories back in focus.',
+    },
+    {
+      tag: '政策',
+      title: '新“国九条”强化分红与退市监管，资金向龙头集中',
+      titleEn: 'China Nine-Point Capital Market Guidelines Favor Blue Chips',
+      text: '监管加大上市公司分红约束与严把 IPO 入口关，绩优高股息核心权重获长期配置资金流入。',
+      textEn: 'Stricter dividend and listing rules steer domestic institutional flows toward large-cap A50 leaders.',
+      scopes: CHINA_ONLY,
+    },
+    {
+      tag: '政策',
+      title: '消费品“以旧换新”补贴加码提振内需预期',
+      titleEn: 'China Expands Consumer Trade-In Subsidies for Autos & Appliances',
+      text: '超长期特别国债资金加速直达汽车、家电与消费电子换新补贴，内需链盈利预期改善。',
+      textEn: 'Ultra-long treasury funds back expanded auto and appliance trade-in rebates, lifting domestic demand sentiment.',
+      scopes: CHINA_ONLY,
+    },
+    {
+      tag: '机构',
+      title: '离岸人民币汇率波动牵动外资配置中国资产节奏',
+      titleEn: 'Offshore Yuan Swings Steer Foreign China Equity Flows',
+      text: '外资对冲基金紧盯离岸人民币中间价信号与港股南向资金动向，A50 盘中波动率走高。',
+      textEn: 'Global macro desks track CNH fixing signals and southbound flows, driving sharp intraday A50 swings.',
+      scopes: CHINA_ONLY,
+    },
+    {
+      tag: '科技/AI',
+      title: '国产算力与大模型生态提速引发中国科技资产重估',
+      titleEn: 'Domestic AI Models & Chip Progress Spark China Tech Rerating',
+      text: '头部云厂商上调国产 AI 资本开支指引，全球投行重新评估中国核心科技与制造业估值折价。',
+      textEn: 'Rising domestic cloud CapEx and competitive AI models prompt global banks to revisit China tech discounts.',
+      urgent: true,
+      scopes: CHINA_ONLY,
+    },
+    {
+      tag: '机构',
+      title: '亚洲实物黄金溢价走阔，多国央行维持稳健购金节奏',
+      titleEn: 'Asian Physical Gold Premiums Widen Alongside Central Bank Bids',
+      text: '沪金溢价回升叠加全球主权储备多元化配置，贵金属回调承接力度强劲。',
+      textEn: 'Elevated Shanghai bullion premiums and steady central bank buying reinforce dip demand in gold.',
+      scopes: GOLD_ONLY,
     },
   ],
 };
@@ -854,11 +1272,17 @@ function hashUint(seed: number): number {
   return (x ^ (x >>> 14)) >>> 0;
 }
 
-function getEraPool(year: number): EraWireTemplate[] {
-  if (year <= 2020) return ERA_WIRE_POOLS['2018_2020'];
-  if (year <= 2022) return ERA_WIRE_POOLS['2021_2022'];
-  if (year === 2023) return ERA_WIRE_POOLS['2023'];
-  return ERA_WIRE_POOLS['2024_2025'];
+function getEraPool(year: number, symbol?: MarketSymbol): EraWireTemplate[] {
+  const base =
+    year <= 2020
+      ? ERA_WIRE_POOLS['2018_2020']
+      : year <= 2022
+        ? ERA_WIRE_POOLS['2021_2022']
+        : year === 2023
+          ? ERA_WIRE_POOLS['2023']
+          : ERA_WIRE_POOLS['2024_2025'];
+  const scoped = base.filter((tpl) => matchesScope(tpl.scopes, symbol));
+  return scoped.length > 0 ? scoped : base;
 }
 
 function toLocalizedItem(
@@ -887,19 +1311,21 @@ function toLocalizedItem(
 
 /**
  * Builds a strictly zero-lookahead breaking news wire up to `currentClock`.
- * Focuses exclusively on exogenous economic, AI/tech, geopolitical, credit, regulatory, and institutional events—
- * never duplicating raw DXY / NASDAQ / S&P 500 / Fed Rate / BTC price numbers already displayed in the terminal.
+ * Uses a two-layer routing model: Global macro/geopolitical events appear across all markets,
+ * while market-scoped events (e.g. CN50 China policy, BTC crypto, US equities, Gold) filter by `symbol`.
  */
 export function buildLiveNewsFeed(
   currentClock: number,
   limit = 25,
-  lang: 'zh' | 'en' = 'zh'
+  lang: 'zh' | 'en' = 'zh',
+  symbol?: MarketSymbol
 ): NewsFlashItem[] {
   const items: NewsFlashItem[] = [];
   const usedIds = new Set<string>();
 
   // 1. Landmark real historical exogenous events within the last 10 days up to currentClock
   for (const ev of CURATED_HISTORICAL_EVENTS) {
+    if (!matchesScope(ev.scopes, symbol)) continue;
     if (ev.time <= currentClock && ev.time >= currentClock - 10 * 86400) {
       items.push(toLocalizedItem(ev, lang));
       usedIds.add(ev.id);
@@ -919,7 +1345,7 @@ export function buildLiveNewsFeed(
 
   for (let d = curDayFloor - 3 * 86400; d <= curDayFloor; d += 86400) {
     const year = new Date(d * 1000).getUTCFullYear();
-    const pool = getEraPool(year);
+    const pool = getEraPool(year, symbol);
     const dayIndex = Math.floor(d / 86400);
 
     for (let s = 0; s < slotsPerDay.length; s++) {

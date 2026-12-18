@@ -229,7 +229,7 @@ export const App: React.FC = () => {
   const newsClockBucket = activeSession ? Math.floor(activeSession.currentClock / 300) * 300 : 0;
   useEffect(() => {
     if (!activeSession || warmupClock !== null || showCalendarPrompt || showStartGuide) return;
-    const feed = buildLiveNewsFeed(activeSession.currentClock, 20, lang);
+    const feed = buildLiveNewsFeed(activeSession.currentClock, 20, lang, activeSession.symbol);
 
     if (newsSeededSessionRef.current !== activeSession.id) {
       newsSeededSessionRef.current = activeSession.id;
@@ -1549,6 +1549,7 @@ export const App: React.FC = () => {
       {isMobile && (
         <MobileMacroNewsBanners
           currentClock={effectiveClock}
+          symbol={activeSession.symbol}
           onInspectView={(viewId) => setInspectedMacroAsset(viewId)}
         />
       )}
@@ -2226,6 +2227,7 @@ export const App: React.FC = () => {
         <MacroInspectorModal
           initialView={inspectedMacroAsset}
           currentClock={effectiveClock}
+          symbol={activeSession.symbol}
           onClose={() => setInspectedMacroAsset(null)}
         />
       )}

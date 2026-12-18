@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Radio } from 'lucide-react';
+import { MarketSymbol } from '../types/trading';
 import { MacroAssetId, MacroSnapshot, getAllMacroSnapshots } from '../data/macroMarkets';
 import { NewsFlashItem, buildLiveNewsFeed } from '../data/newsWire';
 import { useI18n } from '../i18n/I18nContext';
@@ -7,6 +8,7 @@ import { MacroModalViewId } from './MacroMonitorWidget';
 
 interface MobileMacroNewsBannersProps {
   currentClock: number;
+  symbol?: MarketSymbol;
   onInspectView: (viewId: MacroModalViewId) => void;
 }
 
@@ -29,6 +31,7 @@ function formatHmUTC(ts: number): string {
 
 export const MobileMacroNewsBanners: React.FC<MobileMacroNewsBannersProps> = ({
   currentClock,
+  symbol,
   onInspectView,
 }) => {
   const { lang, tr } = useI18n();
@@ -40,8 +43,8 @@ export const MobileMacroNewsBanners: React.FC<MobileMacroNewsBannersProps> = ({
   );
 
   const newsItems: NewsFlashItem[] = useMemo(
-    () => buildLiveNewsFeed(clockBucket, 8, lang),
-    [clockBucket, lang]
+    () => buildLiveNewsFeed(clockBucket, 8, lang, symbol),
+    [clockBucket, lang, symbol]
   );
 
   // Preserve exact same calm rule: only pulse FED rate changes and >= 0.35% DXY moves; NASDAQ & SPX stay static

@@ -282,6 +282,29 @@ describe('Perpetual futures matching engine', () => {
     expect(feed.every((n) => !n.text.includes('美元指数 DXY 报') && !n.text.includes('BTC 现报'))).toBe(true);
   });
 
+  it('routes market-scoped news cleanly while sharing global macro headlines across assets', () => {
+    // 1. Sep 26, 2024: CN50 gets both global 924 stimulus and China-only Politburo statement; US100 only gets global
+    const sep26Clock = Date.UTC(2024, 8, 26, 12, 0, 0) / 1000;
+    const cnFeed = buildLiveNewsFeed(sep26Clock, 40, 'zh', 'CN50');
+    const usFeed = buildLiveNewsFeed(sep26Clock, 40, 'en', 'US100');
+
+    expect(cnFeed.some((n) => n.id === 'ev_2024_0924_cn')).toBe(true);
+    expect(cnFeed.some((n) => n.id === 'ev_2024_0926_cn')).toBe(true);
+    expect(usFeed.some((n) => n.id === 'ev_2024_0924_cn')).toBe(true);
+    expect(usFeed.some((n) => n.id === 'ev_2024_0926_cn')).toBe(false);
+
+    // 2. Nov 9, 2022: Crypto-only FTX news shows on BTCUSDT but does NOT leak into US100 or CN50
+    const nov9Clock = Date.UTC(2022, 10, 9, 12, 0, 0) / 1000;
+    const btcNov = buildLiveNewsFeed(nov9Clock, 40, 'en', 'BTCUSDT');
+    const usNov = buildLiveNewsFeed(nov9Clock, 40, 'en', 'US100');
+    const cnNov = buildLiveNewsFeed(nov9Clock, 40, 'zh', 'CN50');
+
+    expect(btcNov.some((n) => n.id === 'ev_2022_1108_2')).toBe(true);
+    expect(usNov.some((n) => n.id === 'ev_2022_1108_2')).toBe(false);
+    expect(cnNov.some((n) => n.id === 'ev_2022_1108_2')).toBe(false);
+    expect(cnNov.some((n) => n.id === 'ev_2022_1104_cn')).toBe(true);
+  });
+
   it('validates, deduplicates, and ranks custom-username submissions on the Vercel leaderboard API', async () => {
     const req1 = new Request('http://localhost/api/leaderboard', {
       method: 'POST',

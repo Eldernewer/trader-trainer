@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellOff, ExternalLink, Globe, Radio } from 'lucide-react';
+import { MarketSymbol } from '../types/trading';
 import { MacroAssetId, MacroSnapshot, getAllMacroSnapshots } from '../data/macroMarkets';
 import { NewsFlashItem, buildLiveNewsFeed } from '../data/newsWire';
 import { useI18n } from '../i18n/I18nContext';
@@ -8,6 +9,7 @@ export type MacroModalViewId = MacroAssetId | 'NEWS';
 
 interface MacroMonitorWidgetProps {
   currentClock: number;
+  symbol?: MarketSymbol;
   newsPopupEnabled: boolean;
   onToggleNewsPopup: () => void;
   onInspectView: (viewId: MacroModalViewId) => void;
@@ -52,6 +54,7 @@ function parseNumeric(text: string): number {
 
 export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
   currentClock,
+  symbol,
   newsPopupEnabled,
   onToggleNewsPopup,
   onInspectView,
@@ -66,8 +69,8 @@ export const MacroMonitorWidget: React.FC<MacroMonitorWidgetProps> = ({
   );
 
   const newsItems: NewsFlashItem[] = useMemo(
-    () => buildLiveNewsFeed(clockBucket, 10, lang),
-    [clockBucket, lang]
+    () => buildLiveNewsFeed(clockBucket, 10, lang, symbol),
+    [clockBucket, lang, symbol]
   );
 
   // Only pulse FED Rate on actual rate decisions, and DXY on significant moves (>= 0.35% since last anchor).
