@@ -11,7 +11,7 @@
 
 [![Live EN](https://img.shields.io/badge/LIVE_TERMINAL-EN-F2F4F7?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/en)
 [![Live ZH](https://img.shields.io/badge/在线体验-中文版-00D084?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/zh)
-[![Release](https://img.shields.io/badge/VERSION-v0.3.0-1E232D?style=flat-square&labelColor=090A0C)](https://github.com/swen-chan/trader-trainer/releases)
+[![Release](https://img.shields.io/badge/VERSION-v0.3.1-1E232D?style=flat-square&labelColor=090A0C)](https://github.com/swen-chan/trader-trainer/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/swen-chan/trader-trainer/ci.yml?style=flat-square&label=CI&labelColor=090A0C&color=00D084)](https://github.com/swen-chan/trader-trainer/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-1E232D?style=flat-square&labelColor=090A0C)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1E232D?style=flat-square&labelColor=090A0C)](./LICENSE)
@@ -19,7 +19,7 @@
 <br />
 
 **Step back into real historical markets. Forge steel discipline.**  
-A zero-lookahead historical market replay workbench supporting **Bitcoin (`BTCUSDT`)**, **Spot Gold (`XAUUSD`)**, and **Nasdaq 100 (`US100`)** — built for chart traders to practice execution, sizing, and risk control under real historical volatility. Free, open, and no sign-up required.
+A zero-lookahead historical market replay workbench supporting **Bitcoin (`BTCUSDT`)**, **Spot Gold (`XAUUSD`)**, **Nasdaq 100 (`US100`)**, and **S&P 500 (`US500 / SPY`)** — built for chart traders to practice execution, sizing, and risk control under real historical volatility. Free, open, and no sign-up required.
 
 [Launch English Terminal →](https://tradertrain.vercel.app/en) &nbsp;&nbsp;|&nbsp;&nbsp; [打开中文终端 →](https://tradertrain.vercel.app/zh)
 
@@ -39,13 +39,13 @@ A zero-lookahead historical market replay workbench supporting **Bitcoin (`BTCUS
 
 Most charting replay tools only let you scrub candles without realistic margin and order execution, while exchange testnets force you to wait in real time. **Trader Trainer** bridges the gap:
 
-| Capability | Trader Trainer (`v0.3.0`) | TradingView Bar Replay | Generic Paper Simulators |
+| Capability | Trader Trainer (`v0.3.1`) | TradingView Bar Replay | Generic Paper Simulators |
 | :--- | :---: | :---: | :---: |
-| **Multi-Asset 1m Zero-Lookahead (`BTC` / `Gold` / `Nasdaq 100`)** | Yes | Paid Tier | Rare |
+| **Multi-Asset 1m Zero-Lookahead (`BTC` / `Gold` / `US100` / `US500`)** | Yes | Paid Tier | Rare |
 | **Isolated & Cross Margin (`1x`–`100x`) + `USD ↔ Base` Sizing** | Yes | No | Partial |
 | **Draggable On-Chart TP/SL/Limit Pills + `R:R` Position Tool** | Yes | Paid / Partial | Rare |
 | **Non-24/7 Weekend Close Modal & True Monday Open Gap Fills** | Yes | No | Rare |
-| **Random Blind Replay (`2019`–`2026`) + 16 Historic Campaigns** | Yes | Manual | No |
+| **Random Blind Replay (`2019`–`2026`) + 20 Historic Campaigns** | Yes | Manual | No |
 | **Synced Macro (`FED / DXY / NASDAQ / SPX`) + Breaking Wire** | Yes | No | No |
 | **Settlement Review, Battle Card PNG & Global Leaderboard** | Yes | No | No |
 | **Free & No Registration Required** | Yes | Paid | Account Needed |
@@ -56,7 +56,7 @@ Most charting replay tools only let you scrub candles without realistic margin a
 
 ### 1. Multi-Asset Zero-Lookahead 1m Engine
 - **Crypto (`BTCUSDT`)**: Real historical Binance `1m` klines (24/7 continuous).
-- **Spot Gold (`XAUUSD`) & Nasdaq 100 (`US100`)**: Institutional Dukascopy `1m / 1h / 1d` historical feeds decoded via Edge-cached Serverless proxy + IndexedDB day-chunk cache.
+- **Spot Gold (`XAUUSD`), Nasdaq 100 (`US100`) & S&P 500 (`US500 / SPY`)**: Institutional Dukascopy `1m / 1h / 1d` historical feeds decoded via Edge-cached Serverless proxy + IndexedDB day-chunk cache.
 - Dynamically synthesizes live unclosed `5m`, `15m`, `1h`, `4h`, `1d`, and `1w` (Monday 00:00 UTC aligned) candles with strict anti-lookahead guarantees.
 - Supports **Single & Dual Split-Screen** synchronized charts, customizable `EMA(X) / MA(X)` periods & colors (`EMA 7/25/99` default), and vertically resizable **Volume**, **MACD (12, 26, 9)**, and **RSI (14)** sub-panes (MACD/RSI optional, OFF by default).
 
@@ -66,17 +66,17 @@ Most charting replay tools only let you scrub candles without realistic margin a
 - **Interactive S/R Lines, Price Alert Lines & Trendlines**: Drag endpoints, toggle ray extension, or press `Delete` to remove.
 
 ### 3. Realistic Margin Matching & Non-24/7 Weekend Gap Risk
-- **Isolated & Cross Margin** switching with dynamic liquidation recalculation, piecewise-linear `1x–100x` leverage slider, and inline **`[ USDT/USD | BTC/oz/US100 ]`** notional-vs-base sizing toggle.
+- **Isolated & Cross Margin** switching with dynamic liquidation recalculation, piecewise-linear `1x–100x` leverage slider, and inline **`[ USDT/USD | Base Unit ]`** notional-vs-base sizing toggle.
 - Market (`0.05%` Taker) & Limit (`0.02%` Maker) orders, staggered **Reduce-Only Limit Close** orders, intra-minute wick path resolution (`open → low/high → close`), and smart auto-pause triggers.
-- **Real Weekend Gap Mechanics (`XAUUSD` & `US100`)**: Silent skip of 1h weekday daily rollover; centered **Friday Session Alarm Modal** at Friday open; blocking **Weekend Close Confirmation Modal** at Friday close (no last-second bailout); and true Monday open gap-through-SL/TP/Liq/Limit fills at `bar.open`.
+- **Real Weekend Gap Mechanics (`XAUUSD`, `US100` & `US500`)**: Silent skip of 1h weekday daily rollover; centered **Friday Session Alarm Modal** at Friday open; blocking **Weekend Close Confirmation Modal** at Friday close (no last-second bailout); and true Monday open gap-through-SL/TP/Liq/Limit fills at `bar.open`.
 
-### 4. Random Blind Replay & 16 Historic Campaigns
+### 4. Random Blind Replay & 20 Historic Campaigns
 - **Random Replay**: Pick any asset, year (`2019–2026` or `ALL`), and span (`3D / 7D / 14D / 30D`) to train without hindsight bias.
-- **16 Historic Campaigns**: 8 BTC black-swan regimes (`2019 1025`, `2020 312`, `2020 $20K ATH`, `2021 519`, `2022 LUNA`, `2022 FTX`, `2023 SVB`, `2024 Spot ETF`), 4 Gold regimes (`2020 COVID Flush`, `2022 $2,070 Geopolitical Spike`, `2023 Banking Crisis`, `2024 $2,400 ATH`), and 4 Nasdaq 100 regimes (`2020 Circuit Breakers`, `2022 Oct CPI Reversal`, `2023 NVDA AI Squeeze`, `2024 Yen Carry Black Monday`).
+- **20 Historic Campaigns**: 8 BTC black-swan regimes (`2019 1025`, `2020 312`, `2020 $20K ATH`, `2021 519`, `2022 LUNA`, `2022 FTX`, `2023 SVB`, `2024 Spot ETF`), 4 Gold regimes (`2020 COVID Flush`, `2022 $2,070 Geopolitical Spike`, `2023 Banking Crisis`, `2024 $2,400 ATH`), 4 Nasdaq 100 regimes (`2020 Circuit Breakers`, `2022 Oct CPI Reversal`, `2023 NVDA AI Squeeze`, `2024 Yen Carry Black Monday`), and 4 S&P 500 regimes (`2020 Four Circuit Breakers`, `2022 June CPI Bear`, `2023 SVB Crisis`, `2024 Yen Carry V-Recovery`).
 
 ### 5. Synchronized Macro, Settlement Review, Battle Cards & Global Leaderboard
 - Live readouts & charts for **Fed Funds Rate**, **DXY**, **Nasdaq Composite**, and **S&P 500**, plus optional zero-lookahead **Economic Calendar** (`CPI / NFP / FOMC`) and **Breaking News Wire**.
-- Full post-session KPI suite, equity curve, click-to-locate trade replay markers, `1200×675` PNG **Battle Cards** (X / Instagram share), and multi-asset **Global Leaderboard** (filterable by `BTCUSDT / XAUUSD / US100`, ranked by Return % or Calmar Ratio).
+- Full post-session KPI suite, equity curve, click-to-locate trade replay markers, `1200×675` PNG **Battle Cards** (X / Instagram share), and multi-asset **Global Leaderboard** (filterable by `BTCUSDT / XAUUSD / US100 / US500`, ranked by Return % or Calmar Ratio).
 - Full **Desktop & Mobile Responsive** layout and live **ZH / EN** language switching anywhere (launcher + in-terminal top bar + `/en` & `/zh` paths).
 
 ---

@@ -2,6 +2,22 @@
 
 All notable changes to **Trader Trainer** will be documented in this file.
 
+## [0.3.1] - 2026-12-18
+
+Added **S&P 500 (`US500 / SPY`)** market replay with 4 classic historic campaigns, plus local-timezone leaderboard timestamps and a subtle UTC hover hint.
+
+### Added
+- **S&P 500 (`US500 / SPY`) Multi-Asset Support**:
+  - Wired Dukascopy `USA500IDXUSD` (`1m / 1h / 1d`, 2011–present) through `/api/market-data` with Edge CDN immutable caching, automatic point-divisor calibration, Mon–Fri weekend close & Monday gap execution, and full `US500` leaderboard filtering + share card hashtags.
+  - Upgraded the launcher asset selector into a balanced 4-column grid (`BTCUSDT · XAUUSD · US100 · US500`).
+  - Added **4 S&P 500 Historic Campaigns**: `2020 Four Circuit Breakers`, `2022 June CPI Bear Market Plunge`, `2023 SVB Banking Crisis Reversal`, and `2024 Yen Carry Unwind & V-Recovery` (bringing total campaigns to **20**).
+
+### Improved
+- **Local-Timezone Leaderboard & Subtle UTC Hint**:
+  - Global Leaderboard submission timestamps now automatically display in the viewer's local browser timezone (with full timezone offset on hover).
+  - Added a subtle hover `ⓘ` tooltip next to the replay terminal's UTC clock and explicit `Time (UTC)` header on open limit orders.
+  - Simplified homepage footer credit to `by Swen · Trader Trainer v0.3.1`.
+
 ## [0.3.0] - 2026-12-17
 
 Synchronized resizable oscillator sub-panes (**Volume**, **MACD**, **RSI**), community Telegram integration, Creator footer, and production API security hardening.

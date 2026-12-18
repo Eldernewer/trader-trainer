@@ -11,7 +11,7 @@
 
 [![Live ZH](https://img.shields.io/badge/在线体验-中文版-00D084?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/zh)
 [![Live EN](https://img.shields.io/badge/LIVE_TERMINAL-EN-F2F4F7?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/en)
-[![Release](https://img.shields.io/badge/VERSION-v0.3.0-1E232D?style=flat-square&labelColor=090A0C)](https://github.com/swen-chan/trader-trainer/releases)
+[![Release](https://img.shields.io/badge/VERSION-v0.3.1-1E232D?style=flat-square&labelColor=090A0C)](https://github.com/swen-chan/trader-trainer/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/swen-chan/trader-trainer/ci.yml?style=flat-square&label=CI&labelColor=090A0C&color=00D084)](https://github.com/swen-chan/trader-trainer/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-1E232D?style=flat-square&labelColor=090A0C)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1E232D?style=flat-square&labelColor=090A0C)](./LICENSE)
@@ -19,7 +19,7 @@
 <br />
 
 **穿越回真实历史行情，百炼成钢。**  
-面向图表技术派的零未来函数多标的（**比特币 `BTCUSDT`** · **现货黄金 `XAUUSD`** · **纳斯达克 100 `US100`**）历史行情动态回放与交易纪律训练终端——完全免费、免注册、打开浏览器即可开练。
+面向图表技术派的零未来函数多标的（**比特币 `BTCUSDT`** · **现货黄金 `XAUUSD`** · **纳斯达克 100 `US100`** · **标普 500 `US500 / SPY`**）历史行情动态回放与交易纪律训练终端——完全免费、免注册、打开浏览器即可开练。
 
 [打开中文终端 →](https://tradertrain.vercel.app/zh) &nbsp;&nbsp;|&nbsp;&nbsp; [Launch English Terminal →](https://tradertrain.vercel.app/en)
 
@@ -39,13 +39,13 @@
 
 市面上虽然有 TradingView 回放或各类模拟盘工具，但用下来总有割裂感：看图工具往往缺少完整的保证金撮合与风控交互，而交易所模拟盘只能按实时行情干等。**Trader Trainer** 把真实历史行情推演、合约撮合、周末跳空、宏观环境与严谨复盘整合成了一套纯正的训练工作台：
 
-| 核心能力 | Trader Trainer (`v0.3.0`) | TradingView Bar Replay | 常见模拟交易工具 |
+| 核心能力 | Trader Trainer (`v0.3.1`) | TradingView Bar Replay | 常见模拟交易工具 |
 | :--- | :---: | :---: | :---: |
-| **多标的 1m 零剧透合成（`BTC` / `黄金` / `纳指 100`）** | 支持 | 需付费会员 | 极少支持 |
+| **多标的 1m 零剧透合成（`BTC` / `黄金` / `纳指` / `标普`）** | 支持 | 需付费会员 | 极少支持 |
 | **逐仓 / 全仓 + `1x`–`100x` 非等比杠杆 + `USD ↔ 份数` 切换** | 支持 | 不支持 | 部分支持 |
 | **图上可拖拽 TP/SL/限价单标签 + `R:R` 盈亏比画图工具** | 支持 | 付费 / 部分 | 极少支持 |
 | **非 7×24h 周末休市确认与真实周一跳空撮合** | 支持 | 不支持 | 极少支持 |
-| **随机盲练（`2019`–`2026`）+ 16 场历史经典战役** | 支持 | 需手动找时间 | 不支持 |
+| **随机盲练（`2019`–`2026`）+ 20 场历史经典战役** | 支持 | 需手动找时间 | 不支持 |
 | **同步彼时宏观（利率 / DXY / 纳指 / 标普）与快讯流** | 支持 | 不支持 | 不支持 |
 | **结算复盘定位、战绩图生成与全网排行榜** | 支持 | 不支持 | 不支持 |
 | **免费开放、免注册即玩** | 支持 | 付费 | 需注册 |
@@ -56,7 +56,7 @@
 
 ### 1. 多标的真·零未来函数 1m 多周期联动
 - **比特币永续（`BTCUSDT`）**：拉取 Binance 真实 `1m` 历史明细（7×24h 连续行情）。
-- **现货黄金（`XAUUSD`）与纳斯达克 100（`US100`）**：通过云端 Edge 缓存代理实时解码 Dukascopy 机构级 `1m / 1h / 1d` 历史源 + 浏览器 IndexedDB 按日缓存。
+- **现货黄金（`XAUUSD`）、纳斯达克 100（`US100`）与标普 500（`US500 / SPY`）**：通过云端 Edge 缓存代理实时解码 Dukascopy 机构级 `1m / 1h / 1d` 历史源 + 浏览器 IndexedDB 按日缓存。
 - 动态合成 `5m / 15m / 1h / 4h / 1d / 1w`（严格对齐周一 00:00 UTC）未收盘 K 线跳动，绝不提前泄露未来数据。
 - 支持**单图 / 左右双图同步分屏**、自定义任意 `EMA(X) / MA(X)` 周期与颜色（默认 `EMA 7 / 25 / 99`），以及可上下自由拖拽调高的 **成交量（VOL）**、可选开启的 **MACD (12, 26, 9)** 与 **RSI (14)** 同步副图指标。
 
@@ -66,13 +66,13 @@
 - **交互式画线**：支撑/阻力线、触及自动暂停的价格预警线、支持端点拖拽与向右延长的跨周期趋势线。
 
 ### 3. 贴近实盘的保证金撮合与周末跳空风控
-- 支持**逐仓（Isolated）**与**全仓（Cross）**切换、分段线性 `1x–100x` 杠杆滑轴（`10x` 居中），以及下单面板 inline **`[ USDT/USD | BTC/oz/US100 ]`** 金额/份数一键切换。
+- 支持**逐仓（Isolated）**与**全仓（Cross）**切换、分段线性 `1x–100x` 杠杆滑轴（`10x` 居中），以及下单面板 inline **`[ USDT/USD | 标的份数 ]`** 金额/份数一键切换。
 - 支持市价（Taker `0.05%`）/ 限价（Maker `0.02%`）委托、分批**只减仓限价平仓**、1 分钟内插针路径撮合及多种智能自动暂停触发器。
-- **黄金 & 纳指真实周末休市与跳空机制**：工作日每日 1 小时维护期静默平滑跳过；周五开市立即弹出居中 **Alarm 预警弹窗**；周五收盘弹出**无反悔按钮的休市强确认弹窗**；周一若跳空越过止损/止盈/强平/限价，严格按真实开盘价 `bar.open` 成交。
+- **黄金 & 美指真实周末休市与跳空机制**：工作日每日 1 小时维护期静默平滑跳过；周五开市立即弹出居中 **Alarm 预警弹窗**；周五收盘弹出**无反悔按钮的休市强确认弹窗**；周一若跳空越过止损/止盈/强平/限价，严格按真实开盘价 `bar.open` 成交。
 
-### 4. 「随机盲练」+「16 场经典极端战役」双模式
+### 4. 「随机盲练」+「20 场经典极端战役」双模式
 - **随机行情训练**：自由选择标的、年份区间（`2019–2026` 或 `ALL`）与跨度（`3D / 7D / 14D / 30D`），彻底摆脱上帝视角。
-- **16 场历史经典战役**：覆盖 BTC 8 场黑天鹅名场面（`1025` / `312` / `突破 20K` / `519` / `LUNA` / `FTX` / `SVB` / `ETF`）、黄金 4 场经典行情（`2020 流动性砸盘` / `2022 冲击 2070` / `2023 银行危机避险` / `2024 突破 2400`）与纳指 4 场历史名局（`2020 四次熔断` / `2022 10月 CPI 史诗反转` / `2023 英伟达 AI 逼空` / `2024 日元套息黑色星期一`）。
+- **20 场历史经典战役**：覆盖 BTC 8 场黑天鹅名场面（`1025` / `312` / `突破 20K` / `519` / `LUNA` / `FTX` / `SVB` / `ETF`）、黄金 4 场经典行情（`2020 流动性砸盘` / `2022 冲击 2070` / `2023 银行危机避险` / `2024 突破 2400`）、纳指 4 场历史名局（`2020 四次熔断` / `2022 10月 CPI 史诗反转` / `2023 英伟达 AI 逼空` / `2024 日元套息黑色星期一`）以及标普 500 4 场史诗战役（`2020 四次熔断` / `2022 6月通胀熊市` / `2023 硅谷银行危机` / `2024 日元套息闪崩`）。
 
 ### 5. 宏观环境、严谨复盘、高清战绩图与全网排行榜
 - 实时同步彼时**美联储基准利率、DXY 美元指数、纳斯达克、标普 500** 走势，可选开启零剧透**财经日历**（CPI / 非农 / FOMC）与外生**突发快讯流**。
