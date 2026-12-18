@@ -2,6 +2,24 @@
 
 All notable changes to **Trader Trainer** will be documented in this file.
 
+## [0.4.0] - 2026-12-18
+
+**Drawing Studio & Post-Trade Trajectory Review** — unified TradingView-style left drawing toolbar, 3 new charting/review tools (**Rectangle Zone**, **Fibonacci Retracement**, **Review Text Notes**), **Entry → Exit Trade Trajectories**, and automated README/Banner syncing.
+
+### Added
+- **Unified TradingView-Style Left Vertical Drawing Rail**:
+  - Moved all charting tools out of the top bar into a crisp 42px Swiss Precision vertical rail (collapses to a sleek horizontal strip on mobile) with zero-delay unclipped bilingual hover cards explaining every tool.
+- **Rectangle Supply/Demand Zones (`RECT`)**:
+  - Click-move-click or drag-to-draw ranges, Order Blocks, and supply/demand zones with percentage height readout, 4-color swatch switcher, draggable corners & body, and cross-timeframe sync.
+- **Fibonacci Retracement (`FIB`)**:
+  - Plots `0 / 0.236 / 0.382 / 0.5 / 0.618 / 0.786 / 1` levels with exact asset-precision prices, golden-pocket (`0.5–0.618`) shading, and draggable anchors.
+- **Review Text Notes (`NOTE`)**:
+  - Click anywhere on the chart to pin a callout note via an inline Obsidian editor (4 tone colors, `Enter` to save, drag to move, double-click to edit — available during replay and post-settlement review).
+- **Trade Trajectory Overlay (`Entry → Exit`)**:
+  - Automatically pairs weighted average entries with partial closes, manual closes, TP, SL, and liquidations into Emerald (profit) / Crimson (loss) dashed trajectory lines with floating net PnL + action badges, toggleable from the left rail.
+- **Automated Documentation Sync**:
+  - Updated `docs/banner.svg` to timeless `MULTI-ASSET REPLAY`, switched README version badges to dynamic GitHub Release badges, and added `scripts/sync-readme.mjs` (`npm run sync:docs`) to auto-generate the supported markets table from `src/data/assets.ts` & `src/data/scenarios.ts`.
+
 ## [0.3.2] - 2026-12-18
 
 Added **FTSE China A50 (`CN50`)** market replay with 4 classic China A-share historic campaigns, plus a **two-layer market-scoped Breaking News Wire** with 20+ China historical events.

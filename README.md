@@ -76,10 +76,10 @@ Most charting replay tools only let you scrub candles without realistic margin a
 - Dynamically synthesizes live unclosed `5m`, `15m`, `1h`, `4h`, `1d`, and `1w` (Monday 00:00 UTC aligned) candles with strict anti-lookahead guarantees.
 - Supports **Single & Dual Split-Screen** synchronized charts, customizable `EMA(X) / MA(X)` periods & colors (`EMA 7/25/99` default), and vertically resizable **Volume**, **MACD (12, 26, 9)**, and **RSI (14)** sub-panes (MACD/RSI optional, OFF by default).
 
-### 2. TradingView-Grade On-Chart Interaction & Drawing Tools
+### 2. TradingView-Grade Drawing Studio & Post-Trade Trajectory Review
+- **Left Vertical Drawing Rail**: Unified Swiss Precision sidebar with instant bilingual hover descriptions — **Trendlines**, **Horizontal S/R**, **Price Alerts**, **Rectangle Supply/Demand Zones** (4-color + `%` height), **Fibonacci Retracements** (`0.382 / 0.5 / 0.618` golden pocket), **Long/Short R:R Tool** (`Flip L/S` + one-click `Fill Order`), and **Review Text Notes** (inline editor, double-click to edit).
+- **Entry → Exit Trade Trajectories**: Automatically links entries to partial/full closes, TP, and SL with Emerald/Crimson dashed lines and floating net PnL badges (toggleable anytime for post-session review).
 - **Draggable On-Chart Order & TP/SL Pills**: Drag `TP`, `SL`, opening Limit Orders, and Reduce-Only Limit Close orders vertically on the chart with live PnL preview, automatic validation/snap-back, and one-click `×` cancel/clear.
-- **Long / Short Risk-Reward (`R:R`) Tool**: Cross-timeframe green/red position planner with draggable TP/SL/Entry/width handles, `Flip L/S`, and one-click `Fill Order` directly into the Order Panel.
-- **Interactive S/R Lines, Price Alert Lines & Trendlines**: Drag endpoints, toggle ray extension, or press `Delete` to remove.
 
 ### 3. Realistic Margin Matching & Non-24/7 Weekend Gap Risk
 - **Isolated & Cross Margin** switching with dynamic liquidation recalculation, piecewise-linear `1x–100x` leverage slider, and inline **`[ USDT/USD | Base Unit ]`** notional-vs-base sizing toggle.
