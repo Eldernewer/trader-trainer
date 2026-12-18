@@ -482,6 +482,9 @@ describe('Perpetual futures matching engine', () => {
     expect(resolveDukascopyDivisor('US100', 195005)).toBe(10);
     expect(resolveDukascopyDivisor('US500', 5842500)).toBe(1000);
     expect(resolveDukascopyDivisor('US500', 58425)).toBe(10);
+    expect(resolveDukascopyDivisor('CN50', 13500500)).toBe(1000);
+    expect(resolveDukascopyDivisor('CN50', 1350050)).toBe(100);
+    expect(resolveDukascopyDivisor('CN50', 135005)).toBe(10);
 
     // Construct 2 raw 24-byte Dukascopy records: 1 valid Gold candle + 1 flat zero-vol weekend placeholder
     const buf = new ArrayBuffer(48);
@@ -515,7 +518,7 @@ describe('Perpetual futures matching engine', () => {
     expect(parsed[0]).toEqual([baseDaySec + 60, 2410.5, 2413.1, 2409.8, 2412.25, 12.5]);
   });
 
-  it('filters global leaderboard entries by asset symbol (BTCUSDT / XAUUSD / US100 / US500)', async () => {
+  it('filters global leaderboard entries by asset symbol (BTCUSDT / XAUUSD / US100 / US500 / CN50)', async () => {
     const goldReq = new Request('http://localhost/api/leaderboard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.3' },
@@ -572,6 +575,35 @@ describe('Perpetual futures matching engine', () => {
     expect(spxOnly.entries.length).toBeGreaterThanOrEqual(1);
     expect(spxOnly.entries.every((e) => e.symbol === 'US500')).toBe(true);
     expect(spxOnly.entries.some((e) => e.username === 'SPXTrader')).toBe(true);
+
+    const cnReq = new Request('http://localhost/api/leaderboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.5' },
+      body: JSON.stringify({
+        id: 'ses_lb_cn50_1',
+        username: 'A50Bull',
+        symbol: 'CN50',
+        mode: 'SCENARIO',
+        scenarioId: 'cn50_2024_924_stimulus',
+        sessionLabel: '2024 · 924 Policy Short Squeeze & Whiplash',
+        durationDays: 21,
+        returnPct: 24.5,
+        netPnl: 2450,
+        maxDrawdownPct: 4.1,
+        winRatePct: 66.7,
+        payoffRatio: 2.3,
+        closedTradeCount: 6,
+        totalExecutions: 12,
+      }),
+    });
+    expect((await leaderboardPOST(cnReq)).status).toBe(200);
+
+    const cnOnly = (await (
+      await leaderboardGET(new Request('http://localhost/api/leaderboard?symbol=CN50'))
+    ).json()) as { entries: { username: string; symbol: string }[] };
+    expect(cnOnly.entries.length).toBeGreaterThanOrEqual(1);
+    expect(cnOnly.entries.every((e) => e.symbol === 'CN50')).toBe(true);
+    expect(cnOnly.entries.some((e) => e.username === 'A50Bull')).toBe(true);
   });
 
   it('blocks cross-origin abuse on /api/market-data and /api/leaderboard and rejects spam scores', async () => {

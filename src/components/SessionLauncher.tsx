@@ -182,7 +182,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
         <div className="swiss-header-inner">
           <BrandLogo size={26} />
           <div className="swiss-header-meta">
-            <span className="mono-spec">BTC · XAU · US100 · US500</span>
+            <span className="mono-spec">BTC · XAU · US100 · US500 · CN50</span>
             <span className="meta-dot" />
             <span className="mono-spec">1M ENGINE</span>
           </div>
@@ -374,7 +374,9 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                         ? tr('US100 · 纳斯达克 100 经典战役', 'NASDAQ 100 CAMPAIGNS · US100')
                         : selectedSymbol === 'US500'
                           ? tr('US500 · 标普 500 (SPY) 经典战役', 'S&P 500 CAMPAIGNS · US500 (SPY)')
-                          : tr('BTCUSDT · 比特币经典战役', 'BTC CAMPAIGNS · BTCUSDT')}
+                          : selectedSymbol === 'CN50'
+                            ? tr('CN50 · 富时中国 A50 经典战役', 'CHINA A50 CAMPAIGNS · CN50')
+                            : tr('BTCUSDT · 比特币经典战役', 'BTC CAMPAIGNS · BTCUSDT')}
                   </span>
                   <span className="ruler-current">
                     {symbolScenarios.length} {tr('场战役', 'CAMPAIGNS')}

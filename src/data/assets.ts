@@ -18,7 +18,7 @@ export interface AssetSpec {
   hoursHintEn: string;
 }
 
-export const ALL_SYMBOLS: MarketSymbol[] = ['BTCUSDT', 'XAUUSD', 'US100', 'US500'];
+export const ALL_SYMBOLS: MarketSymbol[] = ['BTCUSDT', 'XAUUSD', 'US100', 'US500', 'CN50'];
 
 export const ASSET_SPECS: Record<MarketSymbol, AssetSpec> = {
   BTCUSDT: {
@@ -89,10 +89,33 @@ export const ASSET_SPECS: Record<MarketSymbol, AssetSpec> = {
     hoursHintZh: '周一至周五 · 周末休市跳空',
     hoursHintEn: 'Mon–Fri · Weekend Gaps',
   },
+  CN50: {
+    symbol: 'CN50',
+    nameZh: '富时中国 A50',
+    nameEn: 'China A50',
+    shortLabel: 'CN50',
+    badgeZh: '中国指数 CFD',
+    badgeEn: 'CHINA CFD',
+    baseUnit: 'CN50',
+    quoteUnit: 'USD',
+    priceDecimals: 1,
+    qtyDecimals: 3,
+    is24x7: false,
+    feedZh: 'Dukascopy 1m 机构源',
+    feedEn: 'Dukascopy 1m Feed',
+    hoursHintZh: '日夜盘连续 · 周末休市跳空',
+    hoursHintEn: 'Mon–Fri · Weekend Gaps',
+  },
 };
 
 export function normalizeSymbol(symbol?: string | null): MarketSymbol {
-  if (symbol === 'XAUUSD' || symbol === 'US100' || symbol === 'US500' || symbol === 'BTCUSDT') {
+  if (
+    symbol === 'XAUUSD' ||
+    symbol === 'US100' ||
+    symbol === 'US500' ||
+    symbol === 'CN50' ||
+    symbol === 'BTCUSDT'
+  ) {
     return symbol;
   }
   return 'BTCUSDT';

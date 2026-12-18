@@ -158,10 +158,10 @@ async function fetchBinancePreWarmTimeframe(tf: Timeframe, beforeSec: number): P
   return rows;
 }
 
-/* ==================== DUKASCOPY PROXY FETCHER (XAUUSD / US100 / US500) ==================== */
+/* ==================== DUKASCOPY PROXY FETCHER (XAUUSD / US100 / US500 / CN50) ==================== */
 
 async function fetchDukascopyProxy(
-  symbol: 'XAUUSD' | 'US100' | 'US500',
+  symbol: 'XAUUSD' | 'US100' | 'US500' | 'CN50',
   granularity: 'min' | 'hour' | 'day',
   year: number,
   month?: number,
@@ -206,7 +206,7 @@ async function fetchDukascopyProxy(
 }
 
 async function loadDukascopyDataset(
-  symbol: 'XAUUSD' | 'US100' | 'US500',
+  symbol: 'XAUUSD' | 'US100' | 'US500' | 'CN50',
   startTimeSec: number,
   endTimeSec: number,
   streamStartSec: number,
@@ -411,6 +411,23 @@ function getHistoricalAnchor(symbol: MarketSymbol, year: number, month: number):
       baseSigma: 0.00046,
     };
   }
+  if (symbol === 'CN50') {
+    const anchors: Record<number, number> = {
+      2019: 13200,
+      2020: month <= 2 ? 13100 : 15200,
+      2021: month <= 3 ? 18600 : 15800,
+      2022: month === 10 ? 11800 : 13600,
+      2023: 12700,
+      2024: month >= 9 ? 14200 : 12100,
+      2025: 13500,
+      2026: 14100,
+    };
+    return {
+      anchor: anchors[year] ?? 13500,
+      driftBias: 0.000008,
+      baseSigma: 0.00058,
+    };
+  }
 
   let anchor = 43000;
   let driftBias = 0;
@@ -458,7 +475,9 @@ function buildSyntheticFallbackDataset(
         ? 0x7c9b11
         : symbol === 'US500'
           ? 0x3b8e4d
-          : 0x9e3779b9;
+          : symbol === 'CN50'
+            ? 0x6a4d2c
+            : 0x9e3779b9;
   let seed = (streamStartSec ^ symSalt) >>> 0;
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -555,7 +574,7 @@ export async function loadMarketDataset(
 
   const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en';
 
-  if (symbol === 'XAUUSD' || symbol === 'US100' || symbol === 'US500') {
+  if (symbol === 'XAUUSD' || symbol === 'US100' || symbol === 'US500' || symbol === 'CN50') {
     try {
       return await loadDukascopyDataset(
         symbol,
