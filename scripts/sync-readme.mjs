@@ -82,6 +82,9 @@ const zhTable = [
   `<!-- AUTO-ASSETS:END -->`,
 ].join('\n');
 
+const isCheckMode = process.argv.includes('--check');
+let drifted = false;
+
 function syncFile(relPath, replacement) {
   const fullPath = path.join(rootDir, relPath);
   const content = fs.readFileSync(fullPath, 'utf8');
@@ -91,8 +94,13 @@ function syncFile(relPath, replacement) {
   }
   const updated = content.replace(markerRe, replacement);
   if (updated !== content) {
-    fs.writeFileSync(fullPath, updated, 'utf8');
-    console.log(`Updated ${relPath} (${assetEntries.length} markets, ${totalCampaigns} campaigns)`);
+    if (isCheckMode) {
+      console.error(`DRIFT DETECTED in ${relPath}: run "npm run sync:docs" to update.`);
+      drifted = true;
+    } else {
+      fs.writeFileSync(fullPath, updated, 'utf8');
+      console.log(`Updated ${relPath} (${assetEntries.length} markets, ${totalCampaigns} campaigns)`);
+    }
   } else {
     console.log(`${relPath} already up to date.`);
   }
@@ -100,3 +108,24 @@ function syncFile(relPath, replacement) {
 
 syncFile('README.md', enTable);
 syncFile('README.zh-CN.md', zhTable);
+
+// Also verify package.json & package-lock.json versions stay aligned
+const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+const lock = JSON.parse(fs.readFileSync(path.join(rootDir, 'package-lock.json'), 'utf8'));
+if (pkg.version !== lock.version || pkg.version !== lock.packages?.['']?.version) {
+  if (isCheckMode) {
+    console.error(
+      `VERSION DRIFT: package.json (${pkg.version}) != package-lock.json (${lock.version})`
+    );
+    drifted = true;
+  } else {
+    lock.version = pkg.version;
+    if (lock.packages?.['']) lock.packages[''].version = pkg.version;
+    fs.writeFileSync(path.join(rootDir, 'package-lock.json'), `${JSON.stringify(lock, null, 2)}\n`);
+    console.log(`Synced package-lock.json version to ${pkg.version}`);
+  }
+}
+
+if (isCheckMode && drifted) {
+  process.exit(1);
+}

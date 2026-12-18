@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
 
 jobs:
   verify:
@@ -22,7 +22,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run unit tests
+      - name: Verify README & version sync (anti-drift)
+        run: npm run check:docs
+
+      - name: Run unit & API tests
         run: npm test
 
       - name: Type-check & production build

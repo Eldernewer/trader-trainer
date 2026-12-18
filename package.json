@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "preview": "vite preview",
-    "sync:docs": "node scripts/sync-readme.mjs"
+    "sync:docs": "node scripts/sync-readme.mjs",
+    "check:docs": "node scripts/sync-readme.mjs --check"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

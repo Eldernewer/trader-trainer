@@ -61,7 +61,7 @@ Most charting replay tools only let you scrub candles without realistic margin a
 | **Isolated & Cross Margin (`1x`–`100x`) + `USD ↔ Base` Sizing** | Yes | No | Partial |
 | **Draggable On-Chart TP/SL/Limit Pills + `R:R` Position Tool** | Yes | Paid / Partial | Rare |
 | **Non-24/7 Weekend Close Modal & True Monday Open Gap Fills** | Yes | No | Rare |
-| **Random Blind Replay (`2019`–`2026`) + 24 Historic Campaigns** | Yes | Manual | No |
+| **Random Blind Replay (`2019`–`2026`) + Curated Historic Campaigns** | Yes | Manual | No |
 | **Synced Macro (`FED / DXY / NASDAQ / SPX`) + Breaking Wire** | Yes | No | No |
 | **Settlement Review, Battle Card PNG & Global Leaderboard** | Yes | No | No |
 | **Free & No Registration Required** | Yes | Paid | Account Needed |
@@ -86,13 +86,13 @@ Most charting replay tools only let you scrub candles without realistic margin a
 - Market (`0.05%` Taker) & Limit (`0.02%` Maker) orders, staggered **Reduce-Only Limit Close** orders, intra-minute wick path resolution (`open → low/high → close`), and smart auto-pause triggers.
 - **Real Weekend Gap Mechanics (`XAUUSD`, `US100`, `US500` & `CN50`)**: Silent skip of weekday daily rollover/session breaks; centered **Friday Session Alarm Modal** at Friday open; blocking **Weekend Close Confirmation Modal** at Friday close (no last-second bailout); and true Monday open gap-through-SL/TP/Liq/Limit fills at `bar.open`.
 
-### 4. Random Blind Replay & 24 Historic Campaigns
-- **Random Replay**: Pick any asset, year (`2019–2026` or `ALL`), and span (`3D / 7D / 14D / 30D`) to train without hindsight bias.
-- **24 Historic Campaigns**: 8 BTC black-swan regimes (`2019 1025`, `2020 312`, `2020 $20K ATH`, `2021 519`, `2022 LUNA`, `2022 FTX`, `2023 SVB`, `2024 Spot ETF`), 4 Gold regimes (`2020 COVID Flush`, `2022 $2,070 Geopolitical Spike`, `2023 Banking Crisis`, `2024 $2,400 ATH`), 4 Nasdaq 100 regimes (`2020 Circuit Breakers`, `2022 Oct CPI Reversal`, `2023 NVDA AI Squeeze`, `2024 Yen Carry Black Monday`), 4 S&P 500 regimes (`2020 Four Circuit Breakers`, `2022 June CPI Bear`, `2023 SVB Crisis`, `2024 Yen Carry V-Recovery`), and 4 China A50 regimes (`2020 COVID Panic V-Reversal`, `2021 Core Blue-Chip Top`, `2022 Oct Capitulation`, `2024 924 Policy Squeeze`).
+### 4. Random Blind Replay & Curated Historic Campaigns
+- **Random Replay**: Pick any supported market, year (`2019–2026` or `ALL`), and span (`3D / 7D / 14D / 30D`) to train without hindsight bias.
+- **Curated Historic Campaigns**: Jump straight into iconic black-swan crashes, squeezes, and policy shocks across every market (see the auto-synced **Supported Markets** table above for live counts).
 
 ### 5. Synchronized Macro, Market-Scoped News, Battle Cards & Global Leaderboard
-- Live readouts & charts for **Fed Funds Rate**, **DXY**, **Nasdaq Composite**, and **S&P 500**, plus optional zero-lookahead **Economic Calendar** (`CPI / NFP / FOMC`) and **Two-Layer Market-Scoped Breaking News Wire** (global macro layer + asset-specific China / US Equities / Crypto / Gold feeds).
-- Full post-session KPI suite, equity curve, click-to-locate trade replay markers, `1200×675` PNG **Battle Cards** (X / Instagram share), and multi-asset **Global Leaderboard** (filterable by `BTCUSDT / XAUUSD / US100 / US500 / CN50`, ranked by Return % or Calmar Ratio).
+- Live readouts & charts for **Fed Funds Rate**, **DXY**, **Nasdaq Composite**, and **S&P 500**, plus optional zero-lookahead **Economic Calendar** (`CPI / NFP / FOMC`) and **Two-Layer Market-Scoped Breaking News Wire** (global macro layer + asset-specific feeds with zero cross-market noise).
+- Full post-session KPI suite, equity curve, click-to-locate trade replay markers, `1200×675` PNG **Battle Cards** (X / Instagram share), and multi-asset **Global Leaderboard** (filterable by every supported market, ranked by Return % or Calmar Ratio).
 - Full **Desktop & Mobile Responsive** layout and live **ZH / EN** language switching anywhere (launcher + in-terminal top bar + `/en` & `/zh` paths).
 
 ---

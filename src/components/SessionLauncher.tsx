@@ -182,7 +182,13 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
         <div className="swiss-header-inner">
           <BrandLogo size={26} />
           <div className="swiss-header-meta">
-            <span className="mono-spec">BTC · XAU · US100 · US500 · CN50</span>
+            <span className="mono-spec">
+              {ALL_SYMBOLS.length <= 6
+                ? ALL_SYMBOLS.map((s) => ASSET_SPECS[s].shortLabel).join(' · ')
+                : `${ALL_SYMBOLS.slice(0, 5)
+                    .map((s) => ASSET_SPECS[s].shortLabel)
+                    .join(' · ')} +${ALL_SYMBOLS.length - 5}`}
+            </span>
             <span className="meta-dot" />
             <span className="mono-spec">1M ENGINE</span>
           </div>
@@ -558,7 +564,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
       <footer className="swiss-footer">
         <div className="swiss-footer-inner">
           <span className="swiss-footer-credit">
-            by Swen · Trader Trainer v0.4.0
+            by Swen · Trader Trainer v{__APP_VERSION__}
           </span>
           <div className="swiss-footer-links">
             <a
