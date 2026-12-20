@@ -132,6 +132,10 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   const [tpStr, setTpStr] = useState<string>('');
   const [slStr, setSlStr] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [orderAlertModal, setOrderAlertModal] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
 
   const reduceOnly = orderIntent === 'CLOSE';
   const positionMode = getPositionMode(session);
@@ -291,6 +295,30 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
       if (!(lp > 0)) {
         setErrorMsg(tr('请输入有效的限价委托价格', 'Enter a valid limit order price'));
         return;
+      }
+      if (reduceOnly && markPrice > 0) {
+        const markText = formatAssetPrice(markPrice, session.symbol);
+        const lpText = formatAssetPrice(lp, session.symbol);
+        if (targetPosSide === 'SHORT' && lp >= markPrice) {
+          setOrderAlertModal({
+            title: tr('限价平空价格不符合逻辑', 'Invalid Limit Close Short Price'),
+            message: tr(
+              `当前市价为 ${markText}，不能下高于或等于当前市价 (${lpText}) 的限价平空单（买入限价单只能挂在市价下方止盈）。\n\n如果希望价格反弹至 ${lpText} 时触发平仓，请在下方持仓栏为该空仓设置「止损 (SL)」，或切换到「市价委托」直接平仓。`,
+              `Current mark price is ${markText}. You cannot place a Limit Close Short (limit buy) at or above mark price (${lpText}) — limit close buys must be placed below mark.\n\nTo exit if price rebounds to ${lpText}, set a Stop-Loss (SL) on your Short position, or switch to Market Close.`
+            ),
+          });
+          return;
+        }
+        if (targetPosSide === 'LONG' && lp <= markPrice) {
+          setOrderAlertModal({
+            title: tr('限价平多价格不符合逻辑', 'Invalid Limit Close Long Price'),
+            message: tr(
+              `当前市价为 ${markText}，不能下低于或等于当前市价 (${lpText}) 的限价平多单（卖出限价单只能挂在市价上方止盈）。\n\n如果希望价格回落至 ${lpText} 时触发平仓，请在下方持仓栏为该多仓设置「止损 (SL)」，或切换到「市价委托」直接平仓。`,
+              `Current mark price is ${markText}. You cannot place a Limit Close Long (limit sell) at or below mark price (${lpText}) — limit close sells must be placed above mark.\n\nTo exit if price drops to ${lpText}, set a Stop-Loss (SL) on your Long position, or switch to Market Close.`
+            ),
+          });
+          return;
+        }
       }
       const err = onSubmitLimit({
         side,
@@ -843,6 +871,27 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
           onToggleNewsPopup={onToggleNewsPopup}
           onInspectView={onInspectMacro}
         />
+      )}
+
+      {/* Logical Order Validation Alert Modal */}
+      {orderAlertModal && (
+        <div className="modal-backdrop" onClick={() => setOrderAlertModal(null)}>
+          <div className="mini-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>{orderAlertModal.title}</h3>
+            <p className="mini-modal-sub" style={{ whiteSpace: 'pre-line', lineHeight: 1.55 }}>
+              {orderAlertModal.message}
+            </p>
+            <div className="mini-modal-actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setOrderAlertModal(null)}
+              >
+                {tr('知道了', 'Got it')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </aside>
   );

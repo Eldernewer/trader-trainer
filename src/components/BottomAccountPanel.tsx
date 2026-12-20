@@ -699,14 +699,11 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                     )}
                   </label>
                   <div className="quick-price-chips">
-                    <button
-                      type="button"
-                      onClick={() => setLimitClosePriceStr(markPrice.toFixed(assetSpec.priceDecimals))}
-                    >
-                      {tr('当前价', 'Mark')}
-                    </button>
                     {limitClosePos.side === 'LONG' ? (
                       <>
+                        <button type="button" onClick={() => handleApplyPriceOffsetPct(0.5)}>
+                          +0.5%
+                        </button>
                         <button type="button" onClick={() => handleApplyPriceOffsetPct(1)}>
                           +1%
                         </button>
@@ -719,6 +716,9 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                       </>
                     ) : (
                       <>
+                        <button type="button" onClick={() => handleApplyPriceOffsetPct(-0.5)}>
+                          -0.5%
+                        </button>
                         <button type="button" onClick={() => handleApplyPriceOffsetPct(-1)}>
                           -1%
                         </button>

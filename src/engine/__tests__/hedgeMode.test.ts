@@ -257,4 +257,73 @@ describe('Hedge Mode (dual Long + Short) & One-Way Discipline', () => {
     expect(openedShort.error).toBeUndefined();
     expect(getPositionBySide(openedShort.session, 'SHORT')?.size).toBeCloseTo(0.4);
   });
+
+  it('rejects illogical Limit Close prices (Close Short >= mark or Close Long <= mark)', () => {
+    let session = createSession('HEDGE');
+    // Short @ 70,000, mark drops to 68,000
+    session = placeMarketOrder(session, {
+      side: 'SHORT',
+      markPrice: 70000,
+      size: 0.2,
+      leverage: 10,
+    }).session;
+
+    // Limit Close Short @ 69,000 (above mark 68,000) -> MUST be rejected (not silently filled!)
+    const badCloseShort = placeLimitOrder(session, {
+      side: 'LONG',
+      positionSide: 'SHORT',
+      price: 69000,
+      markPrice: 68000,
+      size: 0.2,
+      leverage: 10,
+      reduceOnly: true,
+    });
+    expect(badCloseShort.error).toBeDefined();
+    expect(getPositionBySide(badCloseShort.session, 'SHORT')?.size).toBeCloseTo(0.2);
+    expect(badCloseShort.session.openOrders).toHaveLength(0);
+
+    // Valid Limit Close Short @ 67,000 (below mark 68,000) -> succeeds
+    const goodCloseShort = placeLimitOrder(session, {
+      side: 'LONG',
+      positionSide: 'SHORT',
+      price: 67000,
+      markPrice: 68000,
+      size: 0.2,
+      leverage: 10,
+      reduceOnly: true,
+    });
+    expect(goodCloseShort.error).toBeUndefined();
+    expect(goodCloseShort.session.openOrders).toHaveLength(1);
+
+    // Open Long @ 66,000, mark is 68,000 -> Limit Close Long @ 67,000 (below mark) MUST be rejected
+    session = placeMarketOrder(session, {
+      side: 'LONG',
+      markPrice: 66000,
+      size: 0.2,
+      leverage: 10,
+    }).session;
+    const badCloseLong = placeLimitOrder(session, {
+      side: 'SHORT',
+      positionSide: 'LONG',
+      price: 67000,
+      markPrice: 68000,
+      size: 0.2,
+      leverage: 10,
+      reduceOnly: true,
+    });
+    expect(badCloseLong.error).toBeDefined();
+    expect(getPositionBySide(badCloseLong.session, 'LONG')?.size).toBeCloseTo(0.2);
+
+    // Valid Limit Close Long @ 69,500 (above mark 68,000) -> succeeds
+    const goodCloseLong = placeLimitOrder(session, {
+      side: 'SHORT',
+      positionSide: 'LONG',
+      price: 69500,
+      markPrice: 68000,
+      size: 0.2,
+      leverage: 10,
+      reduceOnly: true,
+    });
+    expect(goodCloseLong.error).toBeUndefined();
+  });
 });
