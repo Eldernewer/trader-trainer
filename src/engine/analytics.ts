@@ -1,5 +1,5 @@
 import { ReplaySession, TradeRecord } from '../types/trading';
-import { computeAccountEquity } from './matchingEngine';
+import { computeAccountEquity, getActivePositions } from './matchingEngine';
 
 export interface SessionAnalytics {
   finalEquity: number;
@@ -85,7 +85,7 @@ export function computeSessionAnalytics(
 export function computeArchiveAnalytics(session: ReplaySession): SessionAnalytics {
   const approxMark =
     session.trades[session.trades.length - 1]?.price ??
-    session.position?.entryPrice ??
+    getActivePositions(session)[0]?.entryPrice ??
     0;
   const base = computeSessionAnalytics(session, approxMark);
   const lastEq =

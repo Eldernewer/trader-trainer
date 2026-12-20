@@ -101,6 +101,7 @@ interface ChartPaneProps {
   markPrice: number;
   indicators: IndicatorConfig;
   position: Position | null;
+  positions?: Position[];
   openOrders: LimitOrder[];
   trades: TradeRecord[];
   drawings: DrawingItem[];
@@ -109,7 +110,7 @@ interface ChartPaneProps {
   onUpdateDrawing: (item: DrawingItem) => void;
   onRemoveDrawing: (id: string) => void;
   onResetTool: () => void;
-  onUpdateTpSl?: (tp?: number, sl?: number) => string | undefined;
+  onUpdateTpSl?: (tp?: number, sl?: number, side?: OrderSide) => string | undefined;
   onModifyLimitOrder?: (orderId: string, newPrice: number) => string | undefined;
   onCancelOrder?: (orderId: string) => void;
   onPrefillOrderFromRR?: (params: RRPrefillParams) => void;
@@ -170,6 +171,7 @@ type DragEditState =
 
 interface OrderPillDragState {
   kind: 'TP' | 'SL' | 'LIMIT';
+  positionSide?: OrderSide;
   orderId?: string;
   origPrice: number;
   livePrice: number;
@@ -221,6 +223,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   markPrice,
   indicators,
   position,
+  positions,
   openOrders,
   trades,
   drawings,
@@ -244,6 +247,10 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
 }) => {
   const effectiveTrajectoryMode: TradeTrajectoryMode =
     trajectoryMode ?? (showTradeTrajectories ? 'ALL' : 'OFF');
+  const activePositions = useMemo<Position[]>(
+    () => (positions ? positions : position ? [position] : []),
+    [positions, position]
+  );
   const { lang, tr } = useI18n();
   const assetSpec = getAssetSpec(symbol);
   const fmtPrice = useCallback((v: number) => formatAssetPrice(v, symbol), [symbol]);
@@ -746,10 +753,16 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       if (!current || !current.moved || Math.abs(current.livePrice - current.origPrice) < minStep) {
         return;
       }
-      if (current.kind === 'TP' && position) {
-        onUpdateTpSl?.(current.livePrice, position.stopLoss);
-      } else if (current.kind === 'SL' && position) {
-        onUpdateTpSl?.(position.takeProfit, current.livePrice);
+      if (current.kind === 'TP' || current.kind === 'SL') {
+        const targetPos =
+          activePositions.find((p) => p.side === current.positionSide) ?? activePositions[0];
+        if (targetPos) {
+          if (current.kind === 'TP') {
+            onUpdateTpSl?.(current.livePrice, targetPos.stopLoss, targetPos.side);
+          } else {
+            onUpdateTpSl?.(targetPos.takeProfit, current.livePrice, targetPos.side);
+          }
+        }
       } else if (current.kind === 'LIMIT' && current.orderId) {
         onModifyLimitOrder?.(current.orderId, current.livePrice);
       }
@@ -761,7 +774,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       window.removeEventListener('mousemove', onWinMove);
       window.removeEventListener('mouseup', onWinUp);
     };
-  }, [pillDrag !== null, position, onUpdateTpSl, onModifyLimitOrder, symbol, assetSpec.priceDecimals]);
+  }, [pillDrag !== null, activePositions, onUpdateTpSl, onModifyLimitOrder, symbol, assetSpec.priceDecimals]);
 
   // Keep candlestick price scale precision in sync with selected asset (e.g., 2 decimals for Gold)
   useEffect(() => {
@@ -1406,10 +1419,12 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       priceLinesRef.current.push(candleSeries.createPriceLine(opts));
     };
 
-    if (position) {
-      const isLong = position.side === 'LONG';
+    const dualPositions = activePositions.length > 1;
+    for (const pos of activePositions) {
+      const isLong = pos.side === 'LONG';
+      const sideTag = dualPositions ? (isLong ? tr('多', 'L') : tr('空', 'S')) : '';
       addLine({
-        price: position.entryPrice,
+        price: pos.entryPrice,
         color: isLong ? '#00d084' : '#f04452',
         lineWidth: 2,
         lineStyle: LineStyle.Solid,
@@ -1417,9 +1432,9 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         title: '',
       });
 
-      if (position.takeProfit && position.takeProfit > 0) {
+      if (pos.takeProfit && pos.takeProfit > 0) {
         addLine({
-          price: position.takeProfit,
+          price: pos.takeProfit,
           color: '#00d084',
           lineWidth: 1,
           lineStyle: LineStyle.Dashed,
@@ -1428,9 +1443,9 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         });
       }
 
-      if (position.stopLoss && position.stopLoss > 0) {
+      if (pos.stopLoss && pos.stopLoss > 0) {
         addLine({
-          price: position.stopLoss,
+          price: pos.stopLoss,
           color: '#f04452',
           lineWidth: 1,
           lineStyle: LineStyle.Dashed,
@@ -1439,17 +1454,17 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         });
       }
 
-      if (position.liquidationPrice > 0) {
+      if (pos.liquidationPrice > 0) {
         addLine({
-          price: position.liquidationPrice,
+          price: pos.liquidationPrice,
           color: '#f97316',
           lineWidth: 1,
           lineStyle: LineStyle.Dotted,
           axisLabelVisible: true,
           title:
             lang === 'en'
-              ? `LIQ (${position.marginMode === 'CROSS' ? 'Cross' : 'Iso'})`
-              : `强平(${position.marginMode === 'CROSS' ? '全仓' : '逐仓'})`,
+              ? `LIQ${sideTag ? ` ${sideTag}` : ''} (${pos.marginMode === 'CROSS' ? 'Cross' : 'Iso'})`
+              : `强平${sideTag}(${pos.marginMode === 'CROSS' ? '全仓' : '逐仓'})`,
         });
       }
     }
@@ -1482,7 +1497,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         });
       }
     }
-  }, [position, openOrders, drawings, selectedId, hoveredId, lang, tr]);
+  }, [activePositions, openOrders, drawings, selectedId, hoveredId, lang, tr]);
 
   // Focus jump when user clicks a historical trade row
   useEffect(() => {
@@ -2023,6 +2038,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   interface ProjectedPill {
     key: string;
     kind: 'POS' | 'TP' | 'SL' | 'LIMIT';
+    positionSide?: OrderSide;
     orderId?: string;
     y: number;
     displayY: number;
@@ -2055,20 +2071,22 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       }
     };
 
-    if (position) {
-      const isLong = position.side === 'LONG';
-      const compactPosSize = formatCompactSize(position.size);
-      const posY = candleSeries.priceToCoordinate(position.entryPrice);
+    const dualPositions = activePositions.length > 1;
+    for (const pos of activePositions) {
+      const isLong = pos.side === 'LONG';
+      const sideBadge = dualPositions ? (isLong ? tr('多', 'L') : tr('空', 'S')) : '';
+      const compactPosSize = formatCompactSize(pos.size);
+      const posY = candleSeries.priceToCoordinate(pos.entryPrice);
       if (posY !== null) {
         const livePnl =
-          (isLong ? markPrice - position.entryPrice : position.entryPrice - markPrice) *
-          position.size;
+          (isLong ? markPrice - pos.entryPrice : pos.entryPrice - markPrice) * pos.size;
         pushIfVisible({
-          key: 'pill-pos',
+          key: `pill-pos-${pos.side}`,
           kind: 'POS',
+          positionSide: pos.side,
           y: Number(posY),
-          price: position.entryPrice,
-          tag: `${isLong ? tr('多', 'L') : tr('空', 'S')} ${position.leverage}x`,
+          price: pos.entryPrice,
+          tag: `${isLong ? tr('多', 'L') : tr('空', 'S')} ${pos.leverage}x`,
           metricText: `${compactPosSize} · ${livePnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(livePnl))}`,
           metricTone: livePnl >= 0 ? 'up' : 'down',
           tone: isLong ? 'long' : 'short',
@@ -2078,22 +2096,22 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         });
       }
 
-      if (position.takeProfit && position.takeProfit > 0) {
-        const isDraggingThis = pillDrag?.kind === 'TP';
-        const effPrice = isDraggingThis ? pillDrag.livePrice : position.takeProfit;
+      if (pos.takeProfit && pos.takeProfit > 0) {
+        const isDraggingThis = pillDrag?.kind === 'TP' && pillDrag.positionSide === pos.side;
+        const effPrice = isDraggingThis ? pillDrag.livePrice : pos.takeProfit;
         const tpY = isDraggingThis
           ? pillDrag.liveY
-          : candleSeries.priceToCoordinate(position.takeProfit);
+          : candleSeries.priceToCoordinate(pos.takeProfit);
         if (tpY !== null) {
           const estPnl =
-            (isLong ? effPrice - position.entryPrice : position.entryPrice - effPrice) *
-            position.size;
+            (isLong ? effPrice - pos.entryPrice : pos.entryPrice - effPrice) * pos.size;
           pushIfVisible({
-            key: 'pill-tp',
+            key: `pill-tp-${pos.side}`,
             kind: 'TP',
+            positionSide: pos.side,
             y: Number(tpY),
             price: effPrice,
-            tag: 'TP',
+            tag: sideBadge ? `TP ${sideBadge}` : 'TP',
             metricText: `${estPnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(estPnl))}`,
             metricTone: estPnl >= 0 ? 'up' : 'down',
             tone: 'tp',
@@ -2104,22 +2122,22 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         }
       }
 
-      if (position.stopLoss && position.stopLoss > 0) {
-        const isDraggingThis = pillDrag?.kind === 'SL';
-        const effPrice = isDraggingThis ? pillDrag.livePrice : position.stopLoss;
+      if (pos.stopLoss && pos.stopLoss > 0) {
+        const isDraggingThis = pillDrag?.kind === 'SL' && pillDrag.positionSide === pos.side;
+        const effPrice = isDraggingThis ? pillDrag.livePrice : pos.stopLoss;
         const slY = isDraggingThis
           ? pillDrag.liveY
-          : candleSeries.priceToCoordinate(position.stopLoss);
+          : candleSeries.priceToCoordinate(pos.stopLoss);
         if (slY !== null) {
           const estPnl =
-            (isLong ? effPrice - position.entryPrice : position.entryPrice - effPrice) *
-            position.size;
+            (isLong ? effPrice - pos.entryPrice : pos.entryPrice - effPrice) * pos.size;
           pushIfVisible({
-            key: 'pill-sl',
+            key: `pill-sl-${pos.side}`,
             kind: 'SL',
+            positionSide: pos.side,
             y: Number(slY),
             price: effPrice,
-            tag: 'SL',
+            tag: sideBadge ? `SL ${sideBadge}` : 'SL',
             metricText: `${estPnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(estPnl))}`,
             metricTone: estPnl >= 0 ? 'up' : 'down',
             tone: 'sl',
@@ -2140,21 +2158,26 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       if (ordY === null) continue;
 
       const compactOrdSize = formatCompactSize(ord.size);
+      const targetPosSide: OrderSide =
+        ord.positionSide ?? (ord.reduceOnly ? (ord.side === 'SHORT' ? 'LONG' : 'SHORT') : ord.side);
       const tag = ord.reduceOnly
-        ? ord.side === 'SHORT'
+        ? targetPosSide === 'LONG'
           ? tr('平多', 'Close L')
           : tr('平空', 'Close S')
         : ord.side === 'LONG'
-          ? tr('买多', 'Buy L')
-          : tr('卖空', 'Sell S');
+          ? tr('开多', 'Open L')
+          : tr('开空', 'Open S');
 
       let metricText = `${compactOrdSize} ${assetSpec.baseUnit}`;
       let metricTone: 'up' | 'down' | 'neutral' = 'neutral';
-      if (ord.reduceOnly && position) {
+      const matchingPos = ord.reduceOnly
+        ? activePositions.find((p) => p.side === targetPosSide)
+        : undefined;
+      if (ord.reduceOnly && matchingPos) {
         const estClosePnl =
-          (position.side === 'LONG'
-            ? effPrice - position.entryPrice
-            : position.entryPrice - effPrice) * ord.size;
+          (matchingPos.side === 'LONG'
+            ? effPrice - matchingPos.entryPrice
+            : matchingPos.entryPrice - effPrice) * ord.size;
         metricText = `${compactOrdSize} · ${estClosePnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(estClosePnl))}`;
         metricTone = estClosePnl >= 0 ? 'up' : 'down';
       }
@@ -2162,6 +2185,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       pushIfVisible({
         key: `pill-ord-${ord.id}`,
         kind: 'LIMIT',
+        positionSide: targetPosSide,
         orderId: ord.id,
         y: Number(ordY),
         price: effPrice,
@@ -2242,7 +2266,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     return resolved;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    position,
+    activePositions,
     openOrders,
     markPrice,
     pillDrag,
@@ -3932,6 +3956,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                   ev.preventDefault();
                   setPillDrag({
                     kind: pill.kind,
+                    positionSide: pill.positionSide,
                     orderId: pill.orderId,
                     origPrice: pill.price,
                     livePrice: pill.price,
@@ -3956,10 +3981,13 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                     onMouseDown={(ev) => ev.stopPropagation()}
                     onClick={(ev) => {
                       ev.stopPropagation();
-                      if (pill.kind === 'TP' && position) {
-                        onUpdateTpSl?.(undefined, position.stopLoss);
-                      } else if (pill.kind === 'SL' && position) {
-                        onUpdateTpSl?.(position.takeProfit, undefined);
+                      const targetPos =
+                        activePositions.find((p) => p.side === pill.positionSide) ??
+                        activePositions[0];
+                      if (pill.kind === 'TP' && targetPos) {
+                        onUpdateTpSl?.(undefined, targetPos.stopLoss, targetPos.side);
+                      } else if (pill.kind === 'SL' && targetPos) {
+                        onUpdateTpSl?.(targetPos.takeProfit, undefined, targetPos.side);
                       } else if (pill.kind === 'LIMIT' && pill.orderId) {
                         onCancelOrder?.(pill.orderId);
                       }

@@ -35,6 +35,12 @@ export interface Candle {
 export type OrderSide = 'LONG' | 'SHORT';
 export type OrderType = 'MARKET' | 'LIMIT';
 export type MarginMode = 'ISOLATED' | 'CROSS';
+export type PositionMode = 'HEDGE' | 'ONE_WAY';
+
+export interface PositionSlots {
+  LONG: Position | null;
+  SHORT: Position | null;
+}
 
 export interface Position {
   side: OrderSide;
@@ -63,6 +69,8 @@ export interface LimitOrder {
   /** Reserved margin in USDT (0 if reduceOnly) */
   reservedMargin: number;
   reduceOnly?: boolean;
+  /** Target position slot ('LONG' | 'SHORT'); inferred from side + reduceOnly if omitted */
+  positionSide?: OrderSide;
   takeProfit?: number;
   stopLoss?: number;
   createdAt: number;
@@ -84,6 +92,8 @@ export interface TradeRecord {
   time: number;
   action: TradeAction;
   side: OrderSide;
+  /** Position slot affected ('LONG' | 'SHORT'); inferred for legacy trades if omitted */
+  positionSide?: OrderSide;
   price: number;
   size: number;
   fee: number;
@@ -185,7 +195,11 @@ export interface ReplaySession {
   initialCapital: number;
   walletBalance: number;
   marginMode?: MarginMode;
+  positionMode?: PositionMode;
+  /** Legacy/primary single position mirror (kept in sync with `positions` for compatibility) */
   position: Position | null;
+  /** Dual-slot positions supporting Hedge Mode (simultaneous Long + Short) */
+  positions?: PositionSlots;
   openOrders: LimitOrder[];
   trades: TradeRecord[];
   equityHistory: EquityPoint[];

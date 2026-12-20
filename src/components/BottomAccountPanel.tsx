@@ -4,7 +4,9 @@ import { useI18n } from '../i18n/I18nContext';
 import {
   MAKER_FEE_RATE,
   computeUnrealizedPnl,
+  getActivePositions,
   getPendingReduceOnlySize,
+  getPositionBySide,
 } from '../engine/matchingEngine';
 import {
   DrawingItem,
@@ -30,9 +32,9 @@ interface BottomAccountPanelProps {
   session: ReplaySession;
   markPrice: number;
   macroEvents: MacroEvent[];
-  onClosePositionPct: (pct: number) => void;
-  onPlaceLimitClose: (price: number, size: number) => string | undefined;
-  onUpdateTpSl: (tp?: number, sl?: number) => string | undefined;
+  onClosePositionPct: (pct: number, side: OrderSide) => void;
+  onPlaceLimitClose: (price: number, size: number, side: OrderSide) => string | undefined;
+  onUpdateTpSl: (tp?: number, sl?: number, side?: OrderSide) => string | undefined;
   onCancelOrder: (orderId: string) => void;
   onCancelAllOrders: () => void;
   onFocusTradeTime: (time: number) => void;
@@ -60,56 +62,60 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
   const fmtPrice = (v: number) => formatAssetPrice(v, session.symbol);
   const [activeTab, setActiveTab] = useState<BottomTab>('POSITION');
 
-  // TP/SL trigger modal state
-  const [editingTpSl, setEditingTpSl] = useState<boolean>(false);
+  // TP/SL trigger modal state (per-side for Hedge Mode)
+  const [editingSide, setEditingSide] = useState<OrderSide | null>(null);
   const [tpInput, setTpInput] = useState<string>('');
   const [slInput, setSlInput] = useState<string>('');
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Limit Close modal state
-  const [limitCloseOpen, setLimitCloseOpen] = useState<boolean>(false);
+  // Limit Close modal state (per-side for Hedge Mode)
+  const [limitCloseSide, setLimitCloseSide] = useState<OrderSide | null>(null);
   const [limitClosePriceStr, setLimitClosePriceStr] = useState<string>('');
   const [limitCloseSizeStr, setLimitCloseSizeStr] = useState<string>('');
   const [limitClosePct, setLimitClosePct] = useState<number | null>(100);
   const [limitCloseError, setLimitCloseError] = useState<string | null>(null);
 
-  const pos = session.position;
-  const unrealizedPnl = computeUnrealizedPnl(pos, markPrice);
-  const roePct = pos && pos.margin > 0 ? (unrealizedPnl / pos.margin) * 100 : 0;
+  const activePositions = getActivePositions(session);
+  const editingPos = editingSide ? getPositionBySide(session, editingSide) : null;
+  const limitClosePos = limitCloseSide ? getPositionBySide(session, limitCloseSide) : null;
+  const limitClosePending = limitCloseSide ? getPendingReduceOnlySize(session, limitCloseSide) : 0;
+  const maxClosableSize = limitClosePos
+    ? Math.max(0, Number((limitClosePos.size - limitClosePending).toFixed(6)))
+    : 0;
 
-  const pendingCloseSize = useMemo(() => getPendingReduceOnlySize(session), [session]);
-  const maxClosableSize = pos ? Math.max(0, Number((pos.size - pendingCloseSize).toFixed(6))) : 0;
-
-  const openEditModal = () => {
-    if (!pos) return;
-    setTpInput(pos.takeProfit ? String(pos.takeProfit) : '');
-    setSlInput(pos.stopLoss ? String(pos.stopLoss) : '');
+  const openEditModal = (side: OrderSide) => {
+    const target = getPositionBySide(session, side);
+    if (!target) return;
+    setTpInput(target.takeProfit ? String(target.takeProfit) : '');
+    setSlInput(target.stopLoss ? String(target.stopLoss) : '');
     setEditError(null);
-    setEditingTpSl(true);
+    setEditingSide(side);
   };
 
   const handleSaveTpSl = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!editingSide) return;
     const tp = parseFloat(tpInput) > 0 ? parseFloat(tpInput) : undefined;
     const sl = parseFloat(slInput) > 0 ? parseFloat(slInput) : undefined;
-    const err = onUpdateTpSl(tp, sl);
+    const err = onUpdateTpSl(tp, sl, editingSide);
     if (err) {
       setEditError(err);
     } else {
-      setEditingTpSl(false);
+      setEditingSide(null);
     }
   };
 
-  const openLimitCloseModal = () => {
-    if (!pos) return;
-    const defaultTarget =
-      pos.side === 'LONG' ? markPrice * 1.01 : markPrice * 0.99;
+  const openLimitCloseModal = (side: OrderSide) => {
+    const target = getPositionBySide(session, side);
+    if (!target) return;
+    const defaultTarget = target.side === 'LONG' ? markPrice * 1.01 : markPrice * 0.99;
     setLimitClosePriceStr(defaultTarget.toFixed(assetSpec.priceDecimals));
-    const rem = Math.max(0, Number((pos.size - pendingCloseSize).toFixed(6)));
+    const pending = getPendingReduceOnlySize(session, side);
+    const rem = Math.max(0, Number((target.size - pending).toFixed(6)));
     setLimitCloseSizeStr(rem > 0 ? String(rem) : '');
     setLimitClosePct(rem > 0 ? 100 : null);
     setLimitCloseError(null);
-    setLimitCloseOpen(true);
+    setLimitCloseSide(side);
   };
 
   const handleSelectLimitClosePct = (pct: number) => {
@@ -135,31 +141,32 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
 
   const handleSubmitLimitClose = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!limitCloseSide) return;
     const p = parseFloat(limitClosePriceStr);
     const sz = parseFloat(limitCloseSizeStr);
     if (!(p > 0) || !(sz > 0)) {
       setLimitCloseError(tr('请输入有效的平仓价格与平仓数量', 'Enter valid close price and size'));
       return;
     }
-    const err = onPlaceLimitClose(p, sz);
+    const err = onPlaceLimitClose(p, sz, limitCloseSide);
     if (err) {
       setLimitCloseError(err);
     } else {
-      setLimitCloseOpen(false);
+      setLimitCloseSide(null);
       setActiveTab('ORDERS');
     }
   };
 
   const limitClosePreview = useMemo(() => {
-    if (!pos) return null;
+    if (!limitClosePos) return null;
     const p = parseFloat(limitClosePriceStr);
     const sz = parseFloat(limitCloseSizeStr);
     if (!(p > 0) || !(sz > 0)) return null;
-    const dir = pos.side === 'LONG' ? 1 : -1;
-    const gross = (p - pos.entryPrice) * sz * dir;
+    const dir = limitClosePos.side === 'LONG' ? 1 : -1;
+    const gross = (p - limitClosePos.entryPrice) * sz * dir;
     const fee = p * sz * MAKER_FEE_RATE;
     return { net: gross - fee, fee };
-  }, [pos, limitClosePriceStr, limitCloseSizeStr]);
+  }, [limitClosePos, limitClosePriceStr, limitCloseSizeStr]);
 
   return (
     <section className="bottom-account-panel">
@@ -169,7 +176,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
             className={activeTab === 'POSITION' ? 'active' : ''}
             onClick={() => setActiveTab('POSITION')}
           >
-            {tr('当前持仓', 'Positions')} ({pos ? 1 : 0})
+            {tr('当前持仓', 'Positions')} ({activePositions.length})
           </button>
           <button
             className={activeTab === 'ORDERS' ? 'active' : ''}
@@ -207,10 +214,10 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
       </div>
 
       <div className="bottom-tab-body">
-        {/* TAB 1: CURRENT POSITION */}
+        {/* TAB 1: CURRENT POSITIONS (supports Hedge Mode: 1 Long + 1 Short) */}
         {activeTab === 'POSITION' && (
           <>
-            {!pos ? (
+            {activePositions.length === 0 ? (
               <div className="table-empty">
                 {tr('当前空仓，等待图表信号开仓', 'No active position — waiting for setup')}
               </div>
@@ -230,74 +237,84 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td>
-                      <span
-                        className={`side-pill ${pos.side === 'LONG' ? 'pill-long' : 'pill-short'}`}
-                      >
-                        {pos.side === 'LONG' ? tr('多', 'LONG') : tr('空', 'SHORT')} {pos.leverage}x
-                      </span>{' '}
-                      <b>{assetSpec.symbol}</b>
-                    </td>
-                    <td>
-                      {pos.size} {assetSpec.baseUnit}
-                      {pendingCloseSize > 0 && (
-                        <small className="pending-close-hint">
-                          {' '}
-                          ({tr('已挂平仓', 'Pending close')} {pendingCloseSize})
-                        </small>
-                      )}
-                    </td>
-                    <td>{fmtPrice(pos.entryPrice)}</td>
-                    <td>{fmtPrice(markPrice)}</td>
-                    <td className="text-warn">
-                      {pos.liquidationPrice > 0
-                        ? fmtPrice(pos.liquidationPrice)
-                        : tr('无强平', 'None')}
-                    </td>
-                    <td>
-                      {formatUSDT(pos.margin)} {assetSpec.quoteUnit}{' '}
-                      <span className="mode-sub-badge">
-                        {pos.marginMode === 'CROSS'
-                          ? tr('全仓', 'Cross')
-                          : tr('逐仓', 'Isolated')}
-                      </span>
-                    </td>
-                    <td className={unrealizedPnl >= 0 ? 'text-up' : 'text-down'}>
-                      <b>
-                        {formatUSDT(unrealizedPnl, true)} ({formatPct(roePct)})
-                      </b>
-                    </td>
-                    <td>
-                      <span className="text-up">
-                        {pos.takeProfit ? fmtPrice(pos.takeProfit) : '--'}
-                      </span>
-                      {' / '}
-                      <span className="text-down">
-                        {pos.stopLoss ? fmtPrice(pos.stopLoss) : '--'}
-                      </span>
-                      <button
-                        className="table-inline-btn"
-                        title={tr('修改触发式止盈止损', 'Edit TP / SL')}
-                        onClick={openEditModal}
-                      >
-                        <Edit3 size={12} /> {tr('修改', 'Edit')}
-                      </button>
-                    </td>
-                    <td>
-                      <div className="close-btn-group">
-                        <button className="limit-close-btn" onClick={openLimitCloseModal}>
-                          <Tag size={11} /> {tr('限价平仓', 'Limit Close')}
-                        </button>
-                        <button onClick={() => onClosePositionPct(50)}>
-                          {tr('市价平50%', 'Mkt 50%')}
-                        </button>
-                        <button className="danger" onClick={() => onClosePositionPct(100)}>
-                          {tr('市价全平', 'Mkt 100%')}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                  {activePositions.map((pos) => {
+                    const unrealizedPnl = computeUnrealizedPnl(pos, markPrice);
+                    const roePct = pos.margin > 0 ? (unrealizedPnl / pos.margin) * 100 : 0;
+                    const pendingCloseSize = getPendingReduceOnlySize(session, pos.side);
+                    return (
+                      <tr key={pos.side}>
+                        <td>
+                          <span
+                            className={`side-pill ${pos.side === 'LONG' ? 'pill-long' : 'pill-short'}`}
+                          >
+                            {pos.side === 'LONG' ? tr('多', 'LONG') : tr('空', 'SHORT')} {pos.leverage}x
+                          </span>{' '}
+                          <b>{assetSpec.symbol}</b>
+                        </td>
+                        <td>
+                          {pos.size} {assetSpec.baseUnit}
+                          {pendingCloseSize > 0 && (
+                            <small className="pending-close-hint">
+                              {' '}
+                              ({tr('已挂平仓', 'Pending close')} {pendingCloseSize})
+                            </small>
+                          )}
+                        </td>
+                        <td>{fmtPrice(pos.entryPrice)}</td>
+                        <td>{fmtPrice(markPrice)}</td>
+                        <td className="text-warn">
+                          {pos.liquidationPrice > 0
+                            ? fmtPrice(pos.liquidationPrice)
+                            : tr('无强平', 'None')}
+                        </td>
+                        <td>
+                          {formatUSDT(pos.margin)} {assetSpec.quoteUnit}{' '}
+                          <span className="mode-sub-badge">
+                            {pos.marginMode === 'CROSS'
+                              ? tr('全仓', 'Cross')
+                              : tr('逐仓', 'Isolated')}
+                          </span>
+                        </td>
+                        <td className={unrealizedPnl >= 0 ? 'text-up' : 'text-down'}>
+                          <b>
+                            {formatUSDT(unrealizedPnl, true)} ({formatPct(roePct)})
+                          </b>
+                        </td>
+                        <td>
+                          <span className="text-up">
+                            {pos.takeProfit ? fmtPrice(pos.takeProfit) : '--'}
+                          </span>
+                          {' / '}
+                          <span className="text-down">
+                            {pos.stopLoss ? fmtPrice(pos.stopLoss) : '--'}
+                          </span>
+                          <button
+                            className="table-inline-btn"
+                            title={tr('修改触发式止盈止损', 'Edit TP / SL')}
+                            onClick={() => openEditModal(pos.side)}
+                          >
+                            <Edit3 size={12} /> {tr('修改', 'Edit')}
+                          </button>
+                        </td>
+                        <td>
+                          <div className="close-btn-group">
+                            <button
+                              className="limit-close-btn"
+                              onClick={() => openLimitCloseModal(pos.side)}
+                            >
+                              <Tag size={11} /> {tr('限价平仓', 'Limit Close')}
+                            </button>
+                            <button onClick={() => onClosePositionPct(50, pos.side)}>
+                              {tr('市价平50%', 'Mkt 50%')}
+                            </button>
+                            <button className="danger" onClick={() => onClosePositionPct(100, pos.side)}>
+                              {tr('市价全平', 'Mkt 100%')}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -598,13 +615,13 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
       </div>
 
       {/* Edit TP / SL Modal */}
-      {editingTpSl && pos && (
-        <div className="modal-backdrop" onClick={() => setEditingTpSl(false)}>
+      {editingSide && editingPos && (
+        <div className="modal-backdrop" onClick={() => setEditingSide(null)}>
           <div className="mini-modal" onClick={(e) => e.stopPropagation()}>
             <h3>
               {tr('设置触发式止盈止损', 'Edit Position TP / SL')} (
-              {pos.side === 'LONG' ? tr('多仓', 'Long') : tr('空仓', 'Short')} @{' '}
-              {fmtPrice(pos.entryPrice)})
+              {editingPos.side === 'LONG' ? tr('多仓', 'Long') : tr('空仓', 'Short')} @{' '}
+              {fmtPrice(editingPos.entryPrice)})
             </h3>
             <p className="mini-modal-sub">
               {tr(
@@ -621,7 +638,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                   value={tpInput}
                   onChange={(e) => setTpInput(e.target.value)}
                   placeholder={
-                    pos.side === 'LONG'
+                    editingPos.side === 'LONG'
                       ? tr(`需高于 ${fmtPrice(markPrice)}`, `Above ${fmtPrice(markPrice)}`)
                       : tr(`需低于 ${fmtPrice(markPrice)}`, `Below ${fmtPrice(markPrice)}`)
                   }
@@ -635,7 +652,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                   value={slInput}
                   onChange={(e) => setSlInput(e.target.value)}
                   placeholder={
-                    pos.side === 'LONG'
+                    editingPos.side === 'LONG'
                       ? tr(`需低于 ${fmtPrice(markPrice)}`, `Below ${fmtPrice(markPrice)}`)
                       : tr(`需高于 ${fmtPrice(markPrice)}`, `Above ${fmtPrice(markPrice)}`)
                   }
@@ -643,7 +660,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
               </div>
               {editError && <div className="order-error-msg">{editError}</div>}
               <div className="mini-modal-actions">
-                <button type="button" onClick={() => setEditingTpSl(false)}>
+                <button type="button" onClick={() => setEditingSide(null)}>
                   {tr('取消', 'Cancel')}
                 </button>
                 <button type="submit" className="primary">
@@ -656,18 +673,18 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
       )}
 
       {/* Dedicated Limit Close Order Modal */}
-      {limitCloseOpen && pos && (
-        <div className="modal-backdrop" onClick={() => setLimitCloseOpen(false)}>
+      {limitCloseSide && limitClosePos && (
+        <div className="modal-backdrop" onClick={() => setLimitCloseSide(null)}>
           <div className="mini-modal limit-close-modal" onClick={(e) => e.stopPropagation()}>
             <h3>
               {tr('挂限价平仓单', 'Place Limit Close Order')} (
-              {pos.side === 'LONG'
+              {limitClosePos.side === 'LONG'
                 ? tr('卖出平多', 'Sell Close Long')
                 : tr('买入平空', 'Buy Close Short')}{' '}
               · Maker 0.02%)
             </h3>
             <p className="mini-modal-sub">
-              {tr('开仓均价', 'Entry')} <b>{fmtPrice(pos.entryPrice)}</b> ·{' '}
+              {tr('开仓均价', 'Entry')} <b>{fmtPrice(limitClosePos.entryPrice)}</b> ·{' '}
               {tr('当前市价', 'Mark')} <b>{fmtPrice(markPrice)}</b> ·{' '}
               {tr('剩余可挂', 'Remaining')} <b>{maxClosableSize} {assetSpec.baseUnit}</b>
             </p>
@@ -688,7 +705,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
                     >
                       {tr('当前价', 'Mark')}
                     </button>
-                    {pos.side === 'LONG' ? (
+                    {limitClosePos.side === 'LONG' ? (
                       <>
                         <button type="button" onClick={() => handleApplyPriceOffsetPct(1)}>
                           +1%
@@ -777,7 +794,7 @@ export const BottomAccountPanel: React.FC<BottomAccountPanelProps> = ({
               {limitCloseError && <div className="order-error-msg">{limitCloseError}</div>}
 
               <div className="mini-modal-actions">
-                <button type="button" onClick={() => setLimitCloseOpen(false)}>
+                <button type="button" onClick={() => setLimitCloseSide(null)}>
                   {tr('取消', 'Cancel')}
                 </button>
                 <button type="submit" className="primary">

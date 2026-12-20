@@ -7,6 +7,7 @@ import { computeArchiveAnalytics } from '../engine/analytics';
 import { useI18n } from '../i18n/I18nContext';
 import {
   MarketSymbol,
+  PositionMode,
   ReplaySession,
   ScenarioPreset,
   Timeframe,
@@ -29,6 +30,7 @@ interface SessionLauncherProps {
     initialCapital: number;
     pinnedTimeframes: Timeframe[];
     calendarEnabled: boolean;
+    positionMode: PositionMode;
   }) => void;
   onResumeSession: (session: ReplaySession) => void;
   onDeleteSession: (id: string) => void;
@@ -119,6 +121,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
   const [launchMode, setLaunchMode] = useState<LaunchMode>('RANDOM');
   const [selectedYear, setSelectedYear] = useState<YearChoice>('ALL');
   const [durationDays, setDurationDays] = useState<number>(7);
+  const [oneWayDiscipline, setOneWayDiscipline] = useState<boolean>(false);
   const symbolScenarios = useMemo(
     () => getScenariosForSymbol(selectedSymbol),
     [selectedSymbol]
@@ -158,6 +161,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
         initialCapital: DEFAULT_CAPITAL,
         pinnedTimeframes: DEFAULT_PINNED_TIMEFRAMES,
         calendarEnabled: false,
+        positionMode: oneWayDiscipline ? 'ONE_WAY' : 'HEDGE',
       });
     } else {
       const preset =
@@ -171,6 +175,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
         initialCapital: DEFAULT_CAPITAL,
         pinnedTimeframes: DEFAULT_PINNED_TIMEFRAMES,
         calendarEnabled: false,
+        positionMode: oneWayDiscipline ? 'ONE_WAY' : 'HEDGE',
       });
     }
   };
@@ -416,6 +421,36 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Position Discipline Toggle (Default OFF = Hedge Mode: 1 Long + 1 Short) */}
+            <div className="swiss-discipline-row">
+              <label className={`swiss-discipline-toggle ${oneWayDiscipline ? 'active' : ''}`}>
+                <input
+                  type="checkbox"
+                  checked={oneWayDiscipline}
+                  onChange={(e) => setOneWayDiscipline(e.target.checked)}
+                />
+                <span className="disc-switch-track" aria-hidden="true">
+                  <span className="disc-switch-thumb" />
+                </span>
+                <span className="disc-copy">
+                  <strong>
+                    {tr('单向持仓纪律', 'One-Way Discipline')}
+                  </strong>
+                  <small>
+                    {oneWayDiscipline
+                      ? tr(
+                          '已开启 · 禁止多空对锁，同一时间仅持单向仓位',
+                          'ON · No hedging lock — hold one direction at a time'
+                        )
+                      : tr(
+                          '默认关闭（双向持仓）· 允许同时持有一多一空并分别调节仓位',
+                          'Default OFF (Hedge Mode) · Hold Long & Short simultaneously'
+                        )}
+                  </small>
+                </span>
+              </label>
+            </div>
 
             {/* Deck Action Footer */}
             <div className="swiss-deck-footer">

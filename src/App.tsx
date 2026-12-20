@@ -54,8 +54,10 @@ import {
   WEEKEND_GAP_SECONDS,
   cancelLimitOrder,
   computeAccountEquity,
-  computeUnrealizedPnl,
+  computeTotalUnrealizedPnl,
   findUpcomingWeekendClose,
+  getActivePositions,
+  getPositionBySide,
   isFridayPreWeekendWindow,
   placeLimitOrder,
   placeMarketOrder,
@@ -72,6 +74,7 @@ import {
   MarketSymbol,
   OrderSide,
   PlaybackSpeed,
+  PositionMode,
   ReplaySession,
   TIMEFRAME_LABELS,
   TIMEFRAME_SECONDS,
@@ -367,6 +370,7 @@ export const App: React.FC = () => {
     initialCapital: number;
     pinnedTimeframes: Timeframe[];
     calendarEnabled: boolean;
+    positionMode?: PositionMode;
   }) => {
     const startSec = Math.floor(Date.parse(`${cfg.startDate}T00:00:00Z`) / 1000);
     const endSec = Math.floor(Date.parse(`${cfg.endDate}T23:59:00Z`) / 1000) + 60;
@@ -414,7 +418,9 @@ export const App: React.FC = () => {
       initialCapital: cfg.initialCapital,
       walletBalance: cfg.initialCapital,
       marginMode: 'ISOLATED',
+      positionMode: cfg.positionMode ?? 'HEDGE',
       position: null,
+      positions: { LONG: null, SHORT: null },
       openOrders: [],
       trades: [],
       equityHistory: [
@@ -817,8 +823,9 @@ export const App: React.FC = () => {
 
   const activeAssetSpec = getAssetSpec(activeSession.symbol);
   const fmtActivePrice = (v: number) => formatAssetPrice(v, activeSession.symbol);
+  const activePositions = getActivePositions(activeSession);
   const equity = computeAccountEquity(activeSession, markPrice);
-  const unrealized = computeUnrealizedPnl(activeSession.position, markPrice);
+  const unrealized = computeTotalUnrealizedPnl(activeSession, markPrice);
   const totalReturnPct =
     activeSession.initialCapital > 0
       ? ((equity - activeSession.initialCapital) / activeSession.initialCapital) * 100
@@ -1508,6 +1515,7 @@ export const App: React.FC = () => {
               markPrice={markPrice}
               indicators={activeSession.indicators}
               position={activeSession.position}
+              positions={activePositions}
               openOrders={activeSession.openOrders}
               trades={activeSession.trades}
               drawings={activeSession.drawings}
@@ -1533,8 +1541,8 @@ export const App: React.FC = () => {
                 )
               }
               onResetTool={() => setDrawingTool('CURSOR')}
-              onUpdateTpSl={(tp?: number, sl?: number) => {
-                const res = updatePositionTpSl(activeSession, markPrice, tp, sl);
+              onUpdateTpSl={(tp?: number, sl?: number, side?: OrderSide) => {
+                const res = updatePositionTpSl(activeSession, markPrice, tp, sl, side);
                 if (res.error) {
                   pushToast(res.error, 'warn');
                   return res.error;
@@ -1604,6 +1612,7 @@ export const App: React.FC = () => {
                 markPrice={markPrice}
                 indicators={activeSession.indicators}
                 position={activeSession.position}
+                positions={activePositions}
                 openOrders={activeSession.openOrders}
                 trades={activeSession.trades}
                 drawings={activeSession.drawings}
@@ -1629,8 +1638,8 @@ export const App: React.FC = () => {
                   )
                 }
                 onResetTool={() => setDrawingTool('CURSOR')}
-                onUpdateTpSl={(tp?: number, sl?: number) => {
-                  const res = updatePositionTpSl(activeSession, markPrice, tp, sl);
+                onUpdateTpSl={(tp?: number, sl?: number, side?: OrderSide) => {
+                  const res = updatePositionTpSl(activeSession, markPrice, tp, sl, side);
                   if (res.error) {
                     pushToast(res.error, 'warn');
                     return res.error;
@@ -1692,55 +1701,59 @@ export const App: React.FC = () => {
               session={activeSession}
               markPrice={markPrice}
               macroEvents={macroEvents}
-              onClosePositionPct={(pct: number) => {
-                if (!activeSession.position) return;
-                const opp: OrderSide = activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
+              onClosePositionPct={(pct: number, side: OrderSide) => {
+                const targetPos = getPositionBySide(activeSession, side);
+                if (!targetPos) return;
+                const opp: OrderSide = targetPos.side === 'LONG' ? 'SHORT' : 'LONG';
                 const sizeToClose =
                   pct >= 100
-                    ? activeSession.position.size
-                    : Number(((activeSession.position.size * pct) / 100).toFixed(6));
+                    ? targetPos.size
+                    : Number(((targetPos.size * pct) / 100).toFixed(6));
                 const res = placeMarketOrder(activeSession, {
                   side: opp,
+                  positionSide: targetPos.side,
                   markPrice,
                   size: sizeToClose,
-                  leverage: activeSession.position.leverage,
+                  leverage: targetPos.leverage,
                   reduceOnly: true,
                 });
                 if (!res.error) {
                   setActiveSession(res.session);
                   pushToast(
                     tr(
-                      `已市价平仓 ${pct}% (${sizeToClose} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)})`,
-                      `Market closed ${pct}% (${sizeToClose} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)})`
+                      `已市价平${targetPos.side === 'LONG' ? '多' : '空'} ${pct}% (${sizeToClose} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)})`,
+                      `Market closed ${pct}% ${targetPos.side === 'LONG' ? 'Long' : 'Short'} (${sizeToClose} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)})`
                     ),
                     'info'
                   );
                 }
               }}
-              onPlaceLimitClose={(price: number, size: number) => {
-                if (!activeSession.position) return tr('当前没有持仓', 'No open position');
-                const opp: OrderSide = activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
+              onPlaceLimitClose={(price: number, size: number, side: OrderSide) => {
+                const targetPos = getPositionBySide(activeSession, side);
+                if (!targetPos) return tr('当前没有持仓', 'No open position');
+                const opp: OrderSide = targetPos.side === 'LONG' ? 'SHORT' : 'LONG';
                 const res = placeLimitOrder(activeSession, {
                   side: opp,
+                  positionSide: targetPos.side,
                   price,
                   markPrice,
                   size,
-                  leverage: activeSession.position.leverage,
+                  leverage: targetPos.leverage,
                   reduceOnly: true,
                 });
                 if (res.error) return res.error;
                 setActiveSession(res.session);
                 pushToast(
                   tr(
-                    `已挂限价平仓单: ${opp === 'SHORT' ? '卖出平多' : '买入平空'} ${size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(price)}`,
-                    `Limit Close ${opp === 'SHORT' ? 'Long' : 'Short'}: ${size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(price)}`
+                    `已挂限价平仓单: ${targetPos.side === 'LONG' ? '卖出平多' : '买入平空'} ${size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(price)}`,
+                    `Limit Close ${targetPos.side === 'LONG' ? 'Long' : 'Short'}: ${size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(price)}`
                   ),
                   'success'
                 );
                 return undefined;
               }}
-              onUpdateTpSl={(tp?: number, sl?: number) => {
-                const res = updatePositionTpSl(activeSession, markPrice, tp, sl);
+              onUpdateTpSl={(tp?: number, sl?: number, side?: OrderSide) => {
+                const res = updatePositionTpSl(activeSession, markPrice, tp, sl, side);
                 if (res.error) return res.error;
                 setActiveSession(res.session);
                 pushToast(tr('持仓止盈/止损已更新', 'Position TP/SL updated'), 'success');
@@ -1836,10 +1849,24 @@ export const App: React.FC = () => {
               const res = placeMarketOrder(activeSession, { ...params, markPrice });
               if (res.error) return res.error;
               setActiveSession(res.session);
+              const actionTextZh = params.reduceOnly
+                ? params.side === 'SHORT'
+                  ? '平多'
+                  : '平空'
+                : params.side === 'LONG'
+                  ? '开多'
+                  : '开空';
+              const actionTextEn = params.reduceOnly
+                ? params.side === 'SHORT'
+                  ? 'Close Long'
+                  : 'Close Short'
+                : params.side === 'LONG'
+                  ? 'Open Long'
+                  : 'Open Short';
               pushToast(
                 tr(
-                  `市价${params.side === 'LONG' ? '买入/做多' : '卖出/做空'} ${params.size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)}`,
-                  `Market ${params.side === 'LONG' ? 'Long' : 'Short'} ${params.size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)}`
+                  `市价${actionTextZh} ${params.size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)}`,
+                  `Market ${actionTextEn} ${params.size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)}`
                 ),
                 'success'
               );
@@ -1881,25 +1908,27 @@ export const App: React.FC = () => {
       {/* Mobile Slim Live Position Bar + Pinned Bottom Trade Dock */}
       {isMobile && (
         <>
-          {activeSession.position && (
+          {activePositions.length > 0 && (
             <button
               type="button"
               className="mobile-pos-quickbar"
               onClick={() => setMobileSheet('ACCOUNT')}
             >
               <div className="mpq-left">
-                <span
-                  className={`side-pill ${
-                    activeSession.position.side === 'LONG' ? 'pill-long' : 'pill-short'
-                  }`}
-                >
-                  {activeSession.position.side === 'LONG' ? tr('多', 'LONG') : tr('空', 'SHORT')}{' '}
-                  {activeSession.position.leverage}x
-                </span>
-                <span className="mpq-size">
-                  {activeSession.position.size} {activeAssetSpec.baseUnit} · {tr('均价', 'Entry')}{' '}
-                  {fmtActivePrice(activeSession.position.entryPrice)}
-                </span>
+                {activePositions.map((p) => (
+                  <span
+                    key={p.side}
+                    className={`side-pill ${p.side === 'LONG' ? 'pill-long' : 'pill-short'}`}
+                  >
+                    {p.side === 'LONG' ? tr('多', 'L') : tr('空', 'S')} {p.leverage}x
+                  </span>
+                ))}
+                {activePositions.length === 1 && (
+                  <span className="mpq-size">
+                    {activePositions[0].size} {activeAssetSpec.baseUnit} · {tr('均价', 'Entry')}{' '}
+                    {fmtActivePrice(activePositions[0].entryPrice)}
+                  </span>
+                )}
               </div>
               <div className="mpq-right">
                 <strong className={unrealized >= 0 ? 'text-up' : 'text-down'}>
@@ -1920,9 +1949,9 @@ export const App: React.FC = () => {
             >
               <Layers size={14} />
               <span>{tr('持仓/记录', 'Positions')}</span>
-              {(activeSession.position || activeSession.openOrders.length > 0) && (
+              {(activePositions.length > 0 || activeSession.openOrders.length > 0) && (
                 <em className="mobile-dock-badge">
-                  {(activeSession.position ? 1 : 0) + activeSession.openOrders.length}
+                  {activePositions.length + activeSession.openOrders.length}
                 </em>
               )}
             </button>
@@ -2013,10 +2042,24 @@ export const App: React.FC = () => {
                         if (res.error) return res.error;
                         setActiveSession(res.session);
                         setMobileSheet('NONE');
+                        const actionTextZh = params.reduceOnly
+                          ? params.side === 'SHORT'
+                            ? '平多'
+                            : '平空'
+                          : params.side === 'LONG'
+                            ? '开多'
+                            : '开空';
+                        const actionTextEn = params.reduceOnly
+                          ? params.side === 'SHORT'
+                            ? 'Close Long'
+                            : 'Close Short'
+                          : params.side === 'LONG'
+                            ? 'Open Long'
+                            : 'Open Short';
                         pushToast(
                           tr(
-                            `市价${params.side === 'LONG' ? '买入/做多' : '卖出/做空'} ${params.size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)}`,
-                            `Market ${params.side === 'LONG' ? 'Long' : 'Short'} ${params.size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)}`
+                            `市价${actionTextZh} ${params.size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)}`,
+                            `Market ${actionTextEn} ${params.size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)}`
                           ),
                           'success'
                         );
@@ -2058,57 +2101,59 @@ export const App: React.FC = () => {
                       session={activeSession}
                       markPrice={markPrice}
                       macroEvents={macroEvents}
-                      onClosePositionPct={(pct: number) => {
-                        if (!activeSession.position) return;
-                        const opp: OrderSide =
-                          activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
+                      onClosePositionPct={(pct: number, side: OrderSide) => {
+                        const targetPos = getPositionBySide(activeSession, side);
+                        if (!targetPos) return;
+                        const opp: OrderSide = targetPos.side === 'LONG' ? 'SHORT' : 'LONG';
                         const sizeToClose =
                           pct >= 100
-                            ? activeSession.position.size
-                            : Number(((activeSession.position.size * pct) / 100).toFixed(6));
+                            ? targetPos.size
+                            : Number(((targetPos.size * pct) / 100).toFixed(6));
                         const res = placeMarketOrder(activeSession, {
                           side: opp,
+                          positionSide: targetPos.side,
                           markPrice,
                           size: sizeToClose,
-                          leverage: activeSession.position.leverage,
+                          leverage: targetPos.leverage,
                           reduceOnly: true,
                         });
                         if (!res.error) {
                           setActiveSession(res.session);
                           pushToast(
                             tr(
-                              `已市价平仓 ${pct}% (${sizeToClose} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)})`,
-                              `Market closed ${pct}% (${sizeToClose} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)})`
+                              `已市价平${targetPos.side === 'LONG' ? '多' : '空'} ${pct}% (${sizeToClose} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)})`,
+                              `Market closed ${pct}% ${targetPos.side === 'LONG' ? 'Long' : 'Short'} (${sizeToClose} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(markPrice)})`
                             ),
                             'info'
                           );
                         }
                       }}
-                      onPlaceLimitClose={(price: number, size: number) => {
-                        if (!activeSession.position) return tr('当前没有持仓', 'No open position');
-                        const opp: OrderSide =
-                          activeSession.position.side === 'LONG' ? 'SHORT' : 'LONG';
+                      onPlaceLimitClose={(price: number, size: number, side: OrderSide) => {
+                        const targetPos = getPositionBySide(activeSession, side);
+                        if (!targetPos) return tr('当前没有持仓', 'No open position');
+                        const opp: OrderSide = targetPos.side === 'LONG' ? 'SHORT' : 'LONG';
                         const res = placeLimitOrder(activeSession, {
                           side: opp,
+                          positionSide: targetPos.side,
                           price,
                           markPrice,
                           size,
-                          leverage: activeSession.position.leverage,
+                          leverage: targetPos.leverage,
                           reduceOnly: true,
                         });
                         if (res.error) return res.error;
                         setActiveSession(res.session);
                         pushToast(
                           tr(
-                            `已挂限价平仓单: ${opp === 'SHORT' ? '卖出平多' : '买入平空'} ${size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(price)}`,
-                            `Limit Close ${opp === 'SHORT' ? 'Long' : 'Short'}: ${size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(price)}`
+                            `已挂限价平仓单: ${targetPos.side === 'LONG' ? '卖出平多' : '买入平空'} ${size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(price)}`,
+                            `Limit Close ${targetPos.side === 'LONG' ? 'Long' : 'Short'}: ${size} ${activeAssetSpec.baseUnit} @ ${fmtActivePrice(price)}`
                           ),
                           'success'
                         );
                         return undefined;
                       }}
-                      onUpdateTpSl={(tp?: number, sl?: number) => {
-                        const res = updatePositionTpSl(activeSession, markPrice, tp, sl);
+                      onUpdateTpSl={(tp?: number, sl?: number, side?: OrderSide) => {
+                        const res = updatePositionTpSl(activeSession, markPrice, tp, sl, side);
                         if (res.error) return res.error;
                         setActiveSession(res.session);
                         pushToast(tr('持仓止盈/止损已更新', 'Position TP/SL updated'), 'success');
@@ -2388,19 +2433,16 @@ export const App: React.FC = () => {
               </div>
               <div>
                 <span>{tr('当前持仓状态', 'Current Exposure')}</span>
-                {activeSession.position ? (
-                  <strong
-                    className={
-                      activeSession.position.side === 'LONG' ? 'text-up' : 'text-down'
-                    }
-                  >
-                    {activeSession.position.side === 'LONG'
-                      ? tr('多单', 'LONG')
-                      : tr('空单', 'SHORT')}{' '}
-                    {activeSession.position.size} {activeAssetSpec.baseUnit} · SL{' '}
-                    {activeSession.position.stopLoss
-                      ? fmtActivePrice(activeSession.position.stopLoss)
-                      : tr('未设', 'None')}
+                {activePositions.length > 0 ? (
+                  <strong>
+                    {activePositions
+                      .map(
+                        (p) =>
+                          `${p.side === 'LONG' ? tr('多单', 'LONG') : tr('空单', 'SHORT')} ${p.size} ${activeAssetSpec.baseUnit} (SL ${
+                            p.stopLoss ? fmtActivePrice(p.stopLoss) : tr('未设', 'None')
+                          })`
+                      )
+                      .join(' · ')}
                   </strong>
                 ) : (
                   <strong>{tr('当前空仓', 'Flat (No Position)')}</strong>
@@ -2477,17 +2519,14 @@ export const App: React.FC = () => {
               </div>
               <div>
                 <span>{tr('过周末仓位状态', 'Weekend Exposure')}</span>
-                {activeSession.position ? (
-                  <strong
-                    className={
-                      activeSession.position.side === 'LONG' ? 'text-up' : 'text-down'
-                    }
-                  >
-                    {activeSession.position.side === 'LONG'
-                      ? tr('持有多单', 'LONG')
-                      : tr('持有空单', 'SHORT')}{' '}
-                    {activeSession.position.size} {activeAssetSpec.baseUnit} (
-                    {activeSession.position.leverage}x)
+                {activePositions.length > 0 ? (
+                  <strong>
+                    {activePositions
+                      .map(
+                        (p) =>
+                          `${p.side === 'LONG' ? tr('多单', 'LONG') : tr('空单', 'SHORT')} ${p.size} ${activeAssetSpec.baseUnit} (${p.leverage}x)`
+                      )
+                      .join(' · ')}
                   </strong>
                 ) : (
                   <strong>{tr('空仓无隔夜风险', 'Flat (No Exposure)')}</strong>
@@ -2495,19 +2534,24 @@ export const App: React.FC = () => {
               </div>
             </div>
 
-            {activeSession.position && (
+            {activePositions.length > 0 && (
               <div className="weekend-pos-warning">
+                {activePositions
+                  .map((p) =>
+                    tr(
+                      `${p.side === 'LONG' ? '多仓' : '空仓'}均价 ${fmtActivePrice(p.entryPrice)} · 止损 ${
+                        p.stopLoss ? fmtActivePrice(p.stopLoss) : '未设置'
+                      }`,
+                      `${p.side === 'LONG' ? 'Long' : 'Short'} entry ${fmtActivePrice(p.entryPrice)} · SL ${
+                        p.stopLoss ? fmtActivePrice(p.stopLoss) : 'None'
+                      }`
+                    )
+                  )
+                  .join(' | ')}{' '}
+                ·{' '}
                 {tr(
-                  `当前持仓均价 ${fmtActivePrice(activeSession.position.entryPrice)} · 止损价 ${
-                    activeSession.position.stopLoss
-                      ? fmtActivePrice(activeSession.position.stopLoss)
-                      : '未设置'
-                  } · 确认后将直接跳至周一开盘首根 K 线并按真实开盘价结算跳空风险。`,
-                  `Open entry ${fmtActivePrice(activeSession.position.entryPrice)} · SL ${
-                    activeSession.position.stopLoss
-                      ? fmtActivePrice(activeSession.position.stopLoss)
-                      : 'None'
-                  } · Confirming jumps directly to Monday’s opening candle and resolves any gap fills at open.`
+                  '确认后将直接跳至周一开盘首根 K 线并按真实开盘价结算跳空风险。',
+                  'Confirming jumps directly to Monday’s opening candle and resolves any gap fills at open.'
                 )}
               </div>
             )}

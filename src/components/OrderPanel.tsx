@@ -7,7 +7,10 @@ import {
   TAKER_FEE_RATE,
   computeAvailableBalance,
   computeLiquidationPrice,
+  getActivePositions,
   getPendingReduceOnlySize,
+  getPositionBySide,
+  getPositionMode,
 } from '../engine/matchingEngine';
 import { MarginMode, OrderSide, OrderType, ReplaySession } from '../types/trading';
 import {
@@ -47,6 +50,7 @@ interface OrderPanelProps {
     takeProfit?: number;
     stopLoss?: number;
     reduceOnly?: boolean;
+    positionSide?: OrderSide;
   }) => string | undefined;
   onSubmitLimit: (params: {
     side: OrderSide;
@@ -56,6 +60,7 @@ interface OrderPanelProps {
     takeProfit?: number;
     stopLoss?: number;
     reduceOnly?: boolean;
+    positionSide?: OrderSide;
   }) => string | undefined;
 }
 
@@ -105,8 +110,12 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   const { tr } = useI18n();
   const assetSpec = getAssetSpec(session.symbol);
   const priceDec = assetSpec.priceDecimals;
+  const [orderIntent, setOrderIntent] = useState<'OPEN' | 'CLOSE'>('OPEN');
+  const [closePctTarget, setClosePctTarget] = useState<OrderSide>('LONG');
   const [orderType, setOrderType] = useState<OrderType>('MARKET');
-  const [leverage, setLeverage] = useState<number>(session.position?.leverage ?? 10);
+  const [leverage, setLeverage] = useState<number>(
+    getActivePositions(session)[0]?.leverage ?? 10
+  );
   const [limitPriceStr, setLimitPriceStr] = useState<string>('');
   const [sizeUnit, setSizeUnit] = useState<OrderSizeUnit>(() => {
     try {
@@ -122,13 +131,21 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   const [withTpSl, setWithTpSl] = useState<boolean>(false);
   const [tpStr, setTpStr] = useState<string>('');
   const [slStr, setSlStr] = useState<string>('');
-  const [reduceOnly, setReduceOnly] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const reduceOnly = orderIntent === 'CLOSE';
+  const positionMode = getPositionMode(session);
+  const longPos = getPositionBySide(session, 'LONG');
+  const shortPos = getPositionBySide(session, 'SHORT');
+  const hasAnyPosition = Boolean(longPos || shortPos);
+
+  const effectiveCloseTarget: OrderSide =
+    longPos && shortPos ? closePctTarget : longPos ? 'LONG' : 'SHORT';
 
   // Sync from on-chart R:R tool "Fill Order" action
   useEffect(() => {
     if (!prefillOrder) return;
-    setReduceOnly(false);
+    setOrderIntent('OPEN');
     setErrorMsg(null);
     if (prefillOrder.entryPrice && prefillOrder.entryPrice > 0) {
       const diffPct =
@@ -153,11 +170,20 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
     orderType === 'LIMIT' && parseFloat(limitPriceStr) > 0 ? parseFloat(limitPriceStr) : markPrice;
 
   const rawInputNum = parseFloat(sizeInputStr) > 0 ? parseFloat(sizeInputStr) : 0;
-  const maxReduceOnlyBtc = useMemo(() => {
-    if (!reduceOnly || !session.position) return 0;
-    const pending = getPendingReduceOnlySize(session);
-    return Math.max(0, Number((session.position.size - pending).toFixed(6)));
-  }, [reduceOnly, session]);
+  const maxClosableLong = useMemo(() => {
+    if (!longPos) return 0;
+    const pending = getPendingReduceOnlySize(session, 'LONG');
+    return Math.max(0, Number((longPos.size - pending).toFixed(6)));
+  }, [longPos, session]);
+
+  const maxClosableShort = useMemo(() => {
+    if (!shortPos) return 0;
+    const pending = getPendingReduceOnlySize(session, 'SHORT');
+    return Math.max(0, Number((shortPos.size - pending).toFixed(6)));
+  }, [shortPos, session]);
+
+  const maxReduceOnlyBtc =
+    effectiveCloseTarget === 'LONG' ? maxClosableLong : maxClosableShort;
 
   const sizeBtc = useMemo(() => {
     if (rawInputNum <= 0) return 0;
@@ -203,9 +229,12 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
   const handleSelectPct = (pct: number) => {
     setActivePct(pct);
     setErrorMsg(null);
-    if (reduceOnly && session.position) {
-      const pending = getPendingReduceOnlySize(session);
-      const maxRem = Math.max(0, Number((session.position.size - pending).toFixed(6)));
+    if (reduceOnly) {
+      const maxRem = maxReduceOnlyBtc;
+      if (maxRem <= 0) {
+        setSizeInputStr('');
+        return;
+      }
       const targetQty = pct >= 100 ? maxRem : floorAssetQty((maxRem * pct) / 100, session.symbol);
       if (sizeUnit === 'USDT') {
         setSizeInputStr(targetQty > 0 && execPrice > 0 ? (targetQty * execPrice).toFixed(2) : '');
@@ -240,14 +269,16 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
       setErrorMsg(tr('请输入下单数量或点击仓位比例快捷按钮', 'Enter order size or pick a % button'));
       return;
     }
+    const targetPosSide: OrderSide = reduceOnly ? (side === 'SHORT' ? 'LONG' : 'SHORT') : side;
     if (orderType === 'MARKET') {
       const err = onSubmitMarket({
         side,
         size: sizeBtc,
         leverage,
-        takeProfit: tpVal,
-        stopLoss: slVal,
+        takeProfit: reduceOnly ? undefined : tpVal,
+        stopLoss: reduceOnly ? undefined : slVal,
         reduceOnly,
+        positionSide: targetPosSide,
       });
       if (err) {
         setErrorMsg(err);
@@ -266,9 +297,10 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
         price: lp,
         size: sizeBtc,
         leverage,
-        takeProfit: tpVal,
-        stopLoss: slVal,
+        takeProfit: reduceOnly ? undefined : tpVal,
+        stopLoss: reduceOnly ? undefined : slVal,
         reduceOnly,
+        positionSide: targetPosSide,
       });
       if (err) {
         setErrorMsg(err);
@@ -355,11 +387,64 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
               </div>
             </div>
           </span>
+          <span
+            className={`pos-mode-pill ${positionMode === 'ONE_WAY' ? 'is-one-way' : 'is-hedge'}`}
+            title={
+              positionMode === 'ONE_WAY'
+                ? tr(
+                    '单向持仓纪律：禁止多空对锁，同一时间仅持单向仓位',
+                    'One-Way Discipline: No hedging lock — one direction at a time'
+                  )
+                : tr(
+                    '双向持仓模式：允许同时持有一多一空并分别调节仓位',
+                    'Hedge Mode: Hold Long and Short positions simultaneously'
+                  )
+            }
+          >
+            {positionMode === 'ONE_WAY' ? tr('单向', '1-Way') : tr('双向', 'Hedge')}
+          </span>
         </div>
-        <span className="fee-hint-tag">Maker 0.02% / Taker 0.05%</span>
+        <span className="fee-hint-tag">0.02% / 0.05%</span>
       </div>
 
-      {/* Non-Linear Piecewise-Linear Leverage Slider (1x–100x, 10x at exact 50% center) */}
+      {/* Open / Close Intent Switcher (Binance / OKX Hedge-friendly UX) */}
+      <div className="order-intent-tabs" role="tablist" aria-label={tr('开仓或平仓', 'Open or Close')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={orderIntent === 'OPEN'}
+          className={orderIntent === 'OPEN' ? 'active is-open' : ''}
+          onClick={() => {
+            setOrderIntent('OPEN');
+            setActivePct(null);
+            setErrorMsg(null);
+          }}
+        >
+          {tr('开仓', 'Open')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={orderIntent === 'CLOSE'}
+          className={orderIntent === 'CLOSE' ? 'active is-close' : ''}
+          onClick={() => {
+            setOrderIntent('CLOSE');
+            setWithTpSl(false);
+            setActivePct(null);
+            setErrorMsg(null);
+          }}
+        >
+          {tr('平仓', 'Close')}
+          {hasAnyPosition && (
+            <span className="intent-pos-dot">
+              {(longPos ? 1 : 0) + (shortPos ? 1 : 0)}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Non-Linear Piecewise-Linear Leverage Slider (only shown in Open mode) */}
+      {!reduceOnly && (
       <div className="leverage-section">
         <div className="sec-label-row">
           <span>{tr('合约杠杆', 'Leverage')}</span>
@@ -429,6 +514,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Order Type Tabs */}
       <div className="order-type-tabs">
@@ -457,12 +543,50 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
         </button>
       </div>
 
-      <div className="avail-row">
-        <span>{tr('可用保证金', 'Available Margin')}</span>
-        <strong>
-          {formatUSDT(availableBalance)} {assetSpec.quoteUnit}
-        </strong>
-      </div>
+      {reduceOnly ? (
+        <div className="close-target-strip">
+          <span>{tr('可平持仓', 'Closable')}</span>
+          {longPos && shortPos ? (
+            <div className="close-side-pills" role="group" aria-label={tr('选择按哪侧仓位计算比例', 'Close % side')}>
+              <button
+                type="button"
+                className={effectiveCloseTarget === 'LONG' ? 'active-long' : ''}
+                onClick={() => {
+                  setClosePctTarget('LONG');
+                  setActivePct(null);
+                }}
+              >
+                {tr('多', 'L')} {formatAssetQty(maxClosableLong, session.symbol)}
+              </button>
+              <button
+                type="button"
+                className={effectiveCloseTarget === 'SHORT' ? 'active-short' : ''}
+                onClick={() => {
+                  setClosePctTarget('SHORT');
+                  setActivePct(null);
+                }}
+              >
+                {tr('空', 'S')} {formatAssetQty(maxClosableShort, session.symbol)}
+              </button>
+            </div>
+          ) : (
+            <strong>
+              {longPos
+                ? `${tr('多仓', 'Long')} ${formatAssetQty(maxClosableLong, session.symbol)} ${assetSpec.baseUnit}`
+                : shortPos
+                  ? `${tr('空仓', 'Short')} ${formatAssetQty(maxClosableShort, session.symbol)} ${assetSpec.baseUnit}`
+                  : tr('当前无持仓', 'No open position')}
+            </strong>
+          )}
+        </div>
+      ) : (
+        <div className="avail-row">
+          <span>{tr('可用保证金', 'Available Margin')}</span>
+          <strong>
+            {formatUSDT(availableBalance)} {assetSpec.quoteUnit}
+          </strong>
+        </div>
+      )}
 
       {/* Limit Price Input */}
       {orderType === 'LIMIT' ? (
@@ -563,9 +687,9 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
         </div>
       </div>
 
-      {/* TP / SL Toggle & Reduce-Only */}
-      <div className="tpsl-toggle-block">
-        {!reduceOnly && (
+      {/* TP / SL Toggle (Open mode only) */}
+      {!reduceOnly && (
+        <div className="tpsl-toggle-block">
           <label className="inline-check">
             <input
               type="checkbox"
@@ -574,22 +698,8 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
             />
             <span>{tr('止盈 / 止损 (TP/SL)', 'Take Profit / Stop Loss')}</span>
           </label>
-        )}
-
-        {session.position && (
-          <label className="inline-check">
-            <input
-              type="checkbox"
-              checked={reduceOnly}
-              onChange={(e) => {
-                setReduceOnly(e.target.checked);
-                if (e.target.checked) setWithTpSl(false);
-              }}
-            />
-            <span>{tr('只减仓', 'Reduce-Only')}</span>
-          </label>
-        )}
-      </div>
+        </div>
+      )}
 
       {withTpSl && !reduceOnly && (
         <div className="tpsl-inputs-box">
@@ -639,52 +749,64 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({
 
       {errorMsg && <div className="order-error-msg">{errorMsg}</div>}
 
-      {/* Buy Long / Sell Short Action Buttons */}
+      {/* Open Long/Short OR Close Short/Long Action Buttons */}
       <div className="order-submit-btns">
         <button
           type="button"
           className="btn-buy-long"
-          disabled={disabled}
+          disabled={disabled || (reduceOnly && maxClosableShort <= 0)}
           onClick={() => handlePlace('LONG')}
         >
           <span>
             {reduceOnly
-              ? tr('买入平空', 'Buy Close Short')
-              : tr('买入 / 做多', 'Buy / Long')}
+              ? tr('平空', 'Close Short')
+              : longPos
+                ? tr('加多', 'Add Long')
+                : tr('开多', 'Open Long')}
           </span>
           <small>
             {reduceOnly
-              ? tr('只减仓委托', 'Reduce-Only')
-              : `${tr('强平', 'Liq.')} ${
-                  marginMode === 'CROSS' && sizeBtc <= 0
-                    ? tr('输数量预估', 'Enter size')
-                    : longLiq > 0
-                      ? formatAssetPrice(longLiq, session.symbol)
-                      : tr('无强平', 'None')
-                }`}
+              ? shortPos
+                ? `${tr('可平', 'Avail')} ${formatAssetQty(maxClosableShort, session.symbol)}`
+                : tr('无空仓', 'No Short')
+              : positionMode === 'ONE_WAY' && shortPos
+                ? tr('单向需先平空', 'Close Short first')
+                : `${tr('强平', 'Liq.')} ${
+                    marginMode === 'CROSS' && sizeBtc <= 0
+                      ? tr('输数量预估', 'Enter size')
+                      : longLiq > 0
+                        ? formatAssetPrice(longLiq, session.symbol)
+                        : tr('无强平', 'None')
+                  }`}
           </small>
         </button>
         <button
           type="button"
           className="btn-sell-short"
-          disabled={disabled}
+          disabled={disabled || (reduceOnly && maxClosableLong <= 0)}
           onClick={() => handlePlace('SHORT')}
         >
           <span>
             {reduceOnly
-              ? tr('卖出平多', 'Sell Close Long')
-              : tr('卖出 / 做空', 'Sell / Short')}
+              ? tr('平多', 'Close Long')
+              : shortPos
+                ? tr('加空', 'Add Short')
+                : tr('开空', 'Open Short')}
           </span>
           <small>
             {reduceOnly
-              ? tr('只减仓委托', 'Reduce-Only')
-              : `${tr('强平', 'Liq.')} ${
-                  marginMode === 'CROSS' && sizeBtc <= 0
-                    ? tr('输数量预估', 'Enter size')
-                    : shortLiq > 0
-                      ? formatAssetPrice(shortLiq, session.symbol)
-                      : '--'
-                }`}
+              ? longPos
+                ? `${tr('可平', 'Avail')} ${formatAssetQty(maxClosableLong, session.symbol)}`
+                : tr('无多仓', 'No Long')
+              : positionMode === 'ONE_WAY' && longPos
+                ? tr('单向需先平多', 'Close Long first')
+                : `${tr('强平', 'Liq.')} ${
+                    marginMode === 'CROSS' && sizeBtc <= 0
+                      ? tr('输数量预估', 'Enter size')
+                      : shortLiq > 0
+                        ? formatAssetPrice(shortLiq, session.symbol)
+                        : '--'
+                  }`}
           </small>
         </button>
       </div>
