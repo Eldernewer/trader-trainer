@@ -652,13 +652,12 @@ export function placeLimitOrder(
     if (markPrice > 0) {
       const spec = getAssetSpec(prevSession.symbol);
       const markText = markPrice.toFixed(spec.priceDecimals);
-      const priceText = price.toFixed(spec.priceDecimals);
       if (targetPosSide === 'SHORT' && price >= markPrice) {
         return {
           session: prevSession,
           error: msg(
-            `限价平空价格 (${priceText}) 不能高于或等于当前市价 (${markText})。若希望价格反弹至 ${priceText} 时离场，请为该空仓设置「止损 (SL)」，或直接市价平仓`,
-            `Limit Close Short price (${priceText}) cannot be at or above current mark price (${markText}). To exit if price rebounds to ${priceText}, set a Stop-Loss (SL) on your Short position or use Market Close.`
+            `限价平空须低于当前市价 (${markText})；反弹止损请设 SL`,
+            `Limit Close Short must be below mark (${markText}); use SL for rebound stop`
           ),
         };
       }
@@ -666,8 +665,8 @@ export function placeLimitOrder(
         return {
           session: prevSession,
           error: msg(
-            `限价平多价格 (${priceText}) 不能低于或等于当前市价 (${markText})。若希望价格回落至 ${priceText} 时离场，请为该多仓设置「止损 (SL)」，或直接市价平仓`,
-            `Limit Close Long price (${priceText}) cannot be at or below current mark price (${markText}). To exit if price drops to ${priceText}, set a Stop-Loss (SL) on your Long position or use Market Close.`
+            `限价平多须高于当前市价 (${markText})；回落止损请设 SL`,
+            `Limit Close Long must be above mark (${markText}); use SL for drop stop`
           ),
         };
       }
