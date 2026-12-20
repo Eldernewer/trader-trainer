@@ -15,6 +15,7 @@ import {
   tradeActionLabel,
 } from '../utils/format';
 import { downloadShareBlob, generateShareCardBlob } from '../utils/shareCard';
+import { localizeSessionName } from '../utils/sessionName';
 import { useI18n } from '../i18n/I18nContext';
 import { ShareResultButton } from './ShareResultButton';
 
@@ -38,7 +39,11 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
   onJumpToTrade,
 }) => {
   const { lang, tr } = useI18n();
-  const [nameInput, setNameInput] = useState<string>(session.name);
+  const localizedDefaultName = useMemo(
+    () => localizeSessionName(session.name, lang, session.scenarioId),
+    [session.name, lang, session.scenarioId]
+  );
+  const [nameInput, setNameInput] = useState<string>(localizedDefaultName);
   const [justSaved, setJustSaved] = useState<boolean>(false);
 
   // Leaderboard submission state
@@ -76,7 +81,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
       const blob = await generateShareCardBlob({
         session,
         stats,
-        sessionTitle: nameInput.trim() || session.name,
+        sessionTitle: nameInput.trim() || localizedDefaultName,
         username: username.trim() || undefined,
         rank: lbResult?.rank,
         totalRanked: lbResult?.totalCount,
@@ -125,7 +130,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
       symbol: getAssetSpec(session.symbol).symbol,
       mode: session.scenarioId ? 'SCENARIO' : 'RANDOM',
       scenarioId: session.scenarioId,
-      sessionLabel: nameInput.trim() || session.name,
+      sessionLabel: nameInput.trim() || localizedDefaultName,
       durationDays,
       returnPct: stats.returnPct,
       netPnl: stats.netPnl,
@@ -179,7 +184,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
             <div>
               <h2>{tr('本局训练复盘结算报告', 'Session Settlement Report')}</h2>
               <span>
-                {session.name} · {tr('结算时钟', 'Settled')} {formatUTC(session.currentClock)}
+                {localizedDefaultName} · {tr('结算时钟', 'Settled')} {formatUTC(session.currentClock)}
               </span>
             </div>
           </div>
@@ -201,7 +206,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
             <ShareResultButton
               session={session}
               stats={stats}
-              sessionTitle={nameInput.trim() || session.name}
+              sessionTitle={nameInput.trim() || localizedDefaultName}
               username={username.trim() || undefined}
               rank={lbResult?.rank}
               totalRanked={lbResult?.totalCount}
@@ -534,7 +539,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
               <ShareResultButton
                 session={session}
                 stats={stats}
-                sessionTitle={nameInput.trim() || session.name}
+                sessionTitle={nameInput.trim() || localizedDefaultName}
                 username={username.trim() || undefined}
                 rank={lbResult?.rank}
                 totalRanked={lbResult?.totalCount}

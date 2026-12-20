@@ -13,6 +13,7 @@ import {
   Timeframe,
 } from '../types/trading';
 import { formatPct, formatUSDT, formatUTC } from '../utils/format';
+import { localizeSessionName } from '../utils/sessionName';
 import { BrandLogo } from './BrandLogo';
 import { ShareResultButton } from './ShareResultButton';
 
@@ -530,12 +531,13 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                     const lastEq = archiveStats.finalEquity;
                     const retPct = archiveStats.returnPct;
                     const sSpec = getAssetSpec(s.symbol);
+                    const displaySessionName = localizeSessionName(s.name, lang, s.scenarioId);
 
                     return (
                       <tr key={s.id}>
                         <td className="arch-name">
                           <span className="arch-sym-badge">{sSpec.symbol}</span>
-                          <span>{s.name}</span>
+                          <span>{displaySessionName}</span>
                         </td>
                         <td>
                           <span
@@ -571,7 +573,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                           <ShareResultButton
                             session={s}
                             stats={archiveStats}
-                            sessionTitle={s.name}
+                            sessionTitle={displaySessionName}
                             username={savedUsername || undefined}
                             variant="table"
                             title={tr('分享此存档战绩', 'Share session result')}

@@ -13,6 +13,7 @@ import {
   getProductShareUrl,
   PRODUCT_NAME,
 } from '../utils/shareCard';
+import { localizeSessionName } from '../utils/sessionName';
 
 interface ShareResultButtonProps {
   session: ReplaySession;
@@ -38,9 +39,10 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
   totalRanked,
   variant = 'modal',
   label,
-  title = '分享战绩',
+  title,
 }) => {
   const { lang, tr } = useI18n();
+  const resolvedTitle = title ?? tr('分享战绩', 'Share result');
   const [open, setOpen] = useState(false);
   const [shareBlob, setShareBlob] = useState<Blob | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -53,7 +55,8 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
-  const effectiveTitle = (sessionTitle ?? session.name).trim() || session.name;
+  const fallbackName = localizeSessionName(session.name, lang, session.scenarioId);
+  const effectiveTitle = (sessionTitle ?? fallbackName).trim() || fallbackName;
 
   const sharePayload = useMemo(
     () => ({
@@ -212,7 +215,7 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
         type="button"
         className={btnClass}
         onClick={handleToggle}
-        title={title}
+        title={resolvedTitle}
         aria-label={title}
         aria-expanded={open}
       >

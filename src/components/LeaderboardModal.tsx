@@ -12,6 +12,7 @@ import { SCENARIO_PRESETS } from '../data/scenarios';
 import { ALL_SYMBOLS } from '../data/assets';
 import { useI18n } from '../i18n/I18nContext';
 import { formatLocalFull, formatLocalShort, formatPct } from '../utils/format';
+import { localizeSessionName } from '../utils/sessionName';
 
 interface LeaderboardModalProps {
   highlightSessionId?: string;
@@ -235,7 +236,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                               ? tr('战役', 'CAMP')
                               : tr('随机', 'RAND')}
                           </span>
-                          <span>{item.sessionLabel}</span>
+                          <span>
+                            {localizeSessionName(item.sessionLabel, lang, item.scenarioId)}
+                          </span>
                         </div>
                       </td>
                       <td className={item.returnPct >= 0 ? 'text-up' : 'text-down'}>
