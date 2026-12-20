@@ -46,8 +46,17 @@ import {
   PlacedTrajectoryBadge,
   ScreenRect,
   layoutTrajectoryBadges,
+  rectOverlapsCandles,
 } from '../utils/trajectoryBadgeLayout';
 import { useI18n } from '../i18n/I18nContext';
+
+export type TradeTrajectoryMode = 'ALL' | 'HOVER' | 'OFF';
+
+function formatCompactSize(size: number): string {
+  const abs = Math.abs(size);
+  const decimals = abs >= 100 ? 1 : abs >= 1 ? 2 : 4;
+  return Number(size.toFixed(decimals)).toString();
+}
 
 export type DrawingToolMode =
   | 'CURSOR'
@@ -110,6 +119,7 @@ interface ChartPaneProps {
   macroEvents: MacroEvent[];
   calendarEnabled: boolean;
   showTradeTrajectories?: boolean;
+  trajectoryMode?: TradeTrajectoryMode;
   focusRequest?: { time: number; seq: number } | null;
 }
 
@@ -229,8 +239,11 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   macroEvents,
   calendarEnabled,
   showTradeTrajectories = true,
+  trajectoryMode,
   focusRequest,
 }) => {
+  const effectiveTrajectoryMode: TradeTrajectoryMode =
+    trajectoryMode ?? (showTradeTrajectories ? 'ALL' : 'OFF');
   const { lang, tr } = useI18n();
   const assetSpec = getAssetSpec(symbol);
   const fmtPrice = useCallback((v: number) => formatAssetPrice(v, symbol), [symbol]);
@@ -808,7 +821,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         borderColor: '#1e2329',
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 12,
+        rightOffset: 24,
         barSpacing: 8,
       },
     });
@@ -938,7 +951,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         visible: !showMacd && !showRsi,
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 12,
+        rightOffset: 24,
         barSpacing: 8,
       },
     });
@@ -1033,7 +1046,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         visible: !showRsi,
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 12,
+        rightOffset: 24,
         barSpacing: 8,
       },
     });
@@ -1172,7 +1185,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         visible: true,
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 12,
+        rightOffset: 24,
         barSpacing: 8,
       },
     });
@@ -1327,32 +1340,36 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       const total = candles.length;
       chart.timeScale().setVisibleLogicalRange({
         from: Math.max(0, total - 110),
-        to: total + 12,
+        to: total + 24,
       });
     }
 
     refreshOverlay();
   }, [candles, indicators, computedMaMap, timeframe, refreshOverlay]);
 
-  // Render B/S Trade Markers & Macro Event Markers
+  // Render Clean Geometric Trade Markers (No Cluttered On-Candle Text) & Macro Event Markers
   useEffect(() => {
     const candleSeries = candleSeriesRef.current;
     if (!candleSeries) return;
 
     const markers: SeriesMarker<Time>[] = [];
     const minCandleTime = candles[0]?.time ?? 0;
+    const seenTradeMarker = new Set<string>();
 
     for (const trade of trades) {
       if (trade.time > currentClock) continue;
       const bucket = getBucketTime(Math.max(minCandleTime, trade.time - 1), timeframe);
       const isBuy = trade.side === 'LONG';
-      const label = tradeActionLabel(trade.action, trade.side, lang);
+      const dedupeKey = `${bucket}:${isBuy ? 'B' : 'S'}`;
+      if (seenTradeMarker.has(dedupeKey)) continue;
+      seenTradeMarker.add(dedupeKey);
       markers.push({
         time: bucket as UTCTimestamp,
         position: isBuy ? 'belowBar' : 'aboveBar',
         color: trade.action === 'LIQUIDATION' ? '#f97316' : isBuy ? '#00d084' : '#f04452',
         shape: isBuy ? 'arrowUp' : 'arrowDown',
-        text: `${label} @${fmtPrice(trade.price)}`,
+        size: 1,
+        text: '',
       });
     }
 
@@ -1373,7 +1390,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
 
     markers.sort((a, b) => Number(a.time) - Number(b.time));
     candleSeries.setMarkers(markers);
-  }, [trades, macroEvents, calendarEnabled, currentClock, timeframe, candles, lang]);
+  }, [trades, macroEvents, calendarEnabled, currentClock, timeframe, candles]);
 
   // Render Position, TP/SL, Open Limit Orders, and Horizontal Line Drawings as PriceLines
   useEffect(() => {
@@ -1901,254 +1918,14 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawings, candles, timeframe, stageSize, overlayTick, selectedId, hoveredId]);
 
-  interface ProjectedPill {
-    key: string;
-    kind: 'POS' | 'TP' | 'SL' | 'LIMIT';
-    orderId?: string;
-    y: number;
-    displayY: number;
-    laneOffsetPx: number;
-    price: number;
-    tag: string;
-    metricText: string;
-    metricTone: 'up' | 'down' | 'neutral';
-    tone: 'long' | 'short' | 'tp' | 'sl' | 'reduce';
-    draggable: boolean;
-    removable: boolean;
-    isDragging: boolean;
-  }
-
-  const projectedPills = useMemo<ProjectedPill[]>(() => {
-    const candleSeries = candleSeriesRef.current;
-    if (!candleSeries || candles.length === 0) return [];
-
-    const raw: Omit<ProjectedPill, 'displayY' | 'laneOffsetPx'>[] = [];
-    const maxY = stageSize.height - 28;
-
-    const pushIfVisible = (item: Omit<ProjectedPill, 'displayY' | 'laneOffsetPx'>) => {
-      if (item.y >= 10 && item.y <= maxY) {
-        raw.push(item);
-      }
-    };
-
-    if (position) {
-      const isLong = position.side === 'LONG';
-      const posY = candleSeries.priceToCoordinate(position.entryPrice);
-      if (posY !== null) {
-        const livePnl =
-          (isLong ? markPrice - position.entryPrice : position.entryPrice - markPrice) *
-          position.size;
-        pushIfVisible({
-          key: 'pill-pos',
-          kind: 'POS',
-          y: Number(posY),
-          price: position.entryPrice,
-          tag: `${isLong ? tr('多仓', 'LONG') : tr('空仓', 'SHORT')} ${position.leverage}x`,
-          metricText: `${position.size} · ${livePnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(livePnl))}`,
-          metricTone: livePnl >= 0 ? 'up' : 'down',
-          tone: isLong ? 'long' : 'short',
-          draggable: false,
-          removable: false,
-          isDragging: false,
-        });
-      }
-
-      if (position.takeProfit && position.takeProfit > 0) {
-        const isDraggingThis = pillDrag?.kind === 'TP';
-        const effPrice = isDraggingThis ? pillDrag.livePrice : position.takeProfit;
-        const tpY = isDraggingThis
-          ? pillDrag.liveY
-          : candleSeries.priceToCoordinate(position.takeProfit);
-        if (tpY !== null) {
-          const estPnl =
-            (isLong ? effPrice - position.entryPrice : position.entryPrice - effPrice) *
-            position.size;
-          pushIfVisible({
-            key: 'pill-tp',
-            kind: 'TP',
-            y: Number(tpY),
-            price: effPrice,
-            tag: 'TP',
-            metricText: `${position.size} · ${estPnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(estPnl))}`,
-            metricTone: estPnl >= 0 ? 'up' : 'down',
-            tone: 'tp',
-            draggable: Boolean(onUpdateTpSl),
-            removable: Boolean(onUpdateTpSl),
-            isDragging: isDraggingThis,
-          });
-        }
-      }
-
-      if (position.stopLoss && position.stopLoss > 0) {
-        const isDraggingThis = pillDrag?.kind === 'SL';
-        const effPrice = isDraggingThis ? pillDrag.livePrice : position.stopLoss;
-        const slY = isDraggingThis
-          ? pillDrag.liveY
-          : candleSeries.priceToCoordinate(position.stopLoss);
-        if (slY !== null) {
-          const estPnl =
-            (isLong ? effPrice - position.entryPrice : position.entryPrice - effPrice) *
-            position.size;
-          pushIfVisible({
-            key: 'pill-sl',
-            kind: 'SL',
-            y: Number(slY),
-            price: effPrice,
-            tag: 'SL',
-            metricText: `${position.size} · ${estPnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(estPnl))}`,
-            metricTone: estPnl >= 0 ? 'up' : 'down',
-            tone: 'sl',
-            draggable: Boolean(onUpdateTpSl),
-            removable: Boolean(onUpdateTpSl),
-            isDragging: isDraggingThis,
-          });
-        }
-      }
-    }
-
-    for (const ord of openOrders) {
-      const isDraggingThis = pillDrag?.kind === 'LIMIT' && pillDrag.orderId === ord.id;
-      const effPrice = isDraggingThis ? pillDrag.livePrice : ord.price;
-      const ordY = isDraggingThis
-        ? pillDrag.liveY
-        : candleSeries.priceToCoordinate(ord.price);
-      if (ordY === null) continue;
-
-      const tag = ord.reduceOnly
-        ? ord.side === 'SHORT'
-          ? tr('限价平多', 'Limit Close L')
-          : tr('限价平空', 'Limit Close S')
-        : ord.side === 'LONG'
-          ? tr('限价买多', 'Limit Long')
-          : tr('限价卖空', 'Limit Short');
-
-      let metricText = `${ord.size} ${assetSpec.baseUnit}`;
-      let metricTone: 'up' | 'down' | 'neutral' = 'neutral';
-      if (ord.reduceOnly && position) {
-        const estClosePnl =
-          (position.side === 'LONG'
-            ? effPrice - position.entryPrice
-            : position.entryPrice - effPrice) * ord.size;
-        metricText = `${ord.size} · ${estClosePnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(estClosePnl))}`;
-        metricTone = estClosePnl >= 0 ? 'up' : 'down';
-      }
-
-      pushIfVisible({
-        key: `pill-ord-${ord.id}`,
-        kind: 'LIMIT',
-        orderId: ord.id,
-        y: Number(ordY),
-        price: effPrice,
-        tag,
-        metricText,
-        metricTone,
-        tone: ord.reduceOnly ? 'reduce' : ord.side === 'LONG' ? 'long' : 'short',
-        draggable: Boolean(onModifyLimitOrder),
-        removable: Boolean(onCancelOrder),
-        isDragging: isDraggingThis,
-      });
-    }
-
-    // Smart collision avoidance so close pills remain individually clickable & readable
-    raw.sort((a, b) => a.y - b.y);
-    const canStaggerHoriz = stageSize.width >= 600;
-    const laneLastY: number[] = [-999, -999];
-    const resolved: ProjectedPill[] = [];
-
-    for (const item of raw) {
-      if (item.isDragging) {
-        resolved.push({ ...item, displayY: item.y, laneOffsetPx: 0 });
-        continue;
-      }
-      if (Math.abs(item.y - laneLastY[0]) >= 25) {
-        laneLastY[0] = item.y;
-        resolved.push({ ...item, displayY: item.y, laneOffsetPx: 0 });
-      } else if (canStaggerHoriz && Math.abs(item.y - laneLastY[1]) >= 25) {
-        laneLastY[1] = item.y;
-        resolved.push({ ...item, displayY: item.y, laneOffsetPx: 235 });
-      } else {
-        const nudgedY = Math.min(maxY, laneLastY[0] + 25);
-        laneLastY[0] = nudgedY;
-        resolved.push({ ...item, displayY: nudgedY, laneOffsetPx: 0 });
-      }
-    }
-
-    return resolved;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    position,
-    openOrders,
-    markPrice,
-    pillDrag,
-    candles,
-    stageSize,
-    overlayTick,
-    tr,
-    onUpdateTpSl,
-    onModifyLimitOrder,
-    onCancelOrder,
-  ]);
-
   const chartAreaWidth = Math.max(120, stageSize.width - 70);
 
-  // Project Post-Trade Entry -> Exit Trajectories & auto-place PnL badges clear of candles
-  const projectedTrajectories = useMemo(() => {
-    if (!showTradeTrajectories) return [];
+  // Visible candlestick bounding boxes shared by order-pill auto-fade and PnL badge anti-occlusion
+  const visibleCandleObstacles = useMemo<CandleObstacle[]>(() => {
     const chart = chartRef.current;
     const candleSeries = candleSeriesRef.current;
-    if (!chart || !candleSeries || candles.length === 0 || trades.length === 0) return [];
+    if (!chart || !candleSeries || candles.length === 0) return [];
 
-    const trajectories = buildTradeTrajectories(trades, currentClock);
-    const rawItems: {
-      traj: TradeTrajectory;
-      x1: number;
-      y1: number;
-      x2: number;
-      y2: number;
-      badgeText: string;
-      badgeW: number;
-      badgeH: number;
-    }[] = [];
-
-    for (const traj of trajectories) {
-      const l1 = timeToLogicalIndex(candles, timeframe, traj.entryTime);
-      const l2 = timeToLogicalIndex(candles, timeframe, traj.exitTime);
-      if (l1 === null || l2 === null) continue;
-      const x1 = chart.timeScale().logicalToCoordinate(l1 as Logical);
-      const x2 = chart.timeScale().logicalToCoordinate(l2 as Logical);
-      const y1 = candleSeries.priceToCoordinate(traj.entryPrice);
-      const y2 = candleSeries.priceToCoordinate(traj.exitPrice);
-      if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
-
-      const sign = traj.netPnl >= 0 ? '+' : '-';
-      const tag =
-        traj.action === 'TP'
-          ? 'TP'
-          : traj.action === 'SL'
-            ? 'SL'
-            : traj.action === 'LIQUIDATION'
-              ? 'LIQ'
-              : traj.action === 'PARTIAL_CLOSE'
-                ? tr('减', 'RED')
-                : tr('平', 'CLS');
-      const badgeText = `${sign}$${formatUSDT(Math.abs(traj.netPnl))} · ${tag}`;
-      const badgeW = Math.max(76, badgeText.length * 6.4 + 14);
-
-      rawItems.push({
-        traj,
-        x1: Number(x1),
-        y1: Number(y1),
-        x2: Number(x2),
-        y2: Number(y2),
-        badgeText,
-        badgeW,
-        badgeH: 19,
-      });
-    }
-
-    if (rawItems.length === 0) return [];
-
-    // Collect visible candlestick obstacles so PnL badges automatically dodge K-lines
     const visRange = chart.timeScale().getVisibleLogicalRange();
     const startIdx = visRange ? Math.max(0, Math.floor(visRange.from) - 2) : 0;
     const endIdx = visRange
@@ -2185,12 +1962,361 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       }
     }
     const candleHalfW = Math.max(2, Math.min(10, barSpacing * 0.44));
-    const candleObstacles: CandleObstacle[] = visCandles.map((c) => ({
+    return visCandles.map((c) => ({
       x: c.x,
       halfW: candleHalfW,
       yTop: c.yTop,
       yBottom: c.yBottom,
     }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [candles, stageSize, chartAreaWidth, overlayTick]);
+
+  // Group trades by candle bucket time for instant non-occluding hover details
+  const tradesByBucket = useMemo(() => {
+    const map = new Map<number, TradeRecord[]>();
+    const minCandleTime = candles[0]?.time ?? 0;
+    for (const trade of trades) {
+      if (trade.time > currentClock) continue;
+      const bucket = getBucketTime(Math.max(minCandleTime, trade.time - 1), timeframe);
+      const list = map.get(bucket);
+      if (list) list.push(trade);
+      else map.set(bucket, [trade]);
+    }
+    return map;
+  }, [trades, currentClock, candles, timeframe]);
+
+  // Floating hover tooltip when crosshair rests on a candle that has trade executions
+  const hoveredTradeTooltip = useMemo(() => {
+    if (hoverTimeSec === null || pillDrag !== null || draftPoint !== null) return null;
+    const bucketTrades = tradesByBucket.get(hoverTimeSec);
+    if (!bucketTrades || bucketTrades.length === 0) return null;
+
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    if (!chart || !candleSeries || candles.length === 0) return null;
+
+    const idx = lowerBoundTime(candles, hoverTimeSec);
+    if (idx >= candles.length || candles[idx].time !== hoverTimeSec) return null;
+    const c = candles[idx];
+    const cx = chart.timeScale().logicalToCoordinate(idx as Logical);
+    const yHigh = candleSeries.priceToCoordinate(c.high);
+    const yLow = candleSeries.priceToCoordinate(c.low);
+    if (cx === null || yHigh === null || yLow === null) return null;
+
+    const tooltipW = 216;
+    const tooltipH = Math.min(180, 26 + bucketTrades.length * 22);
+    const x = Math.max(8, Math.min(chartAreaWidth - tooltipW - 8, Number(cx) - tooltipW / 2));
+    const topSpace = Number(yHigh) - 46;
+    const y =
+      topSpace >= tooltipH + 12
+        ? Math.max(44, Number(yHigh) - tooltipH - 14)
+        : Math.min(stageSize.height - tooltipH - 28, Number(yLow) + 14);
+
+    return {
+      x,
+      y: Math.max(42, y),
+      trades: bucketTrades,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hoverTimeSec, pillDrag, draftPoint, tradesByBucket, candles, chartAreaWidth, stageSize, overlayTick]);
+
+  interface ProjectedPill {
+    key: string;
+    kind: 'POS' | 'TP' | 'SL' | 'LIMIT';
+    orderId?: string;
+    y: number;
+    displayY: number;
+    laneOffsetPx: number;
+    price: number;
+    tag: string;
+    metricText: string;
+    metricTone: 'up' | 'down' | 'neutral';
+    tone: 'long' | 'short' | 'tp' | 'sl' | 'reduce';
+    draggable: boolean;
+    removable: boolean;
+    isDragging: boolean;
+    estWidth: number;
+    overlapsCandle: boolean;
+  }
+
+  const projectedPills = useMemo<ProjectedPill[]>(() => {
+    const candleSeries = candleSeriesRef.current;
+    if (!candleSeries || candles.length === 0) return [];
+
+    const raw: Omit<ProjectedPill, 'displayY' | 'laneOffsetPx' | 'estWidth' | 'overlapsCandle'>[] =
+      [];
+    const maxY = stageSize.height - 28;
+
+    const pushIfVisible = (
+      item: Omit<ProjectedPill, 'displayY' | 'laneOffsetPx' | 'estWidth' | 'overlapsCandle'>
+    ) => {
+      if (item.y >= 10 && item.y <= maxY) {
+        raw.push(item);
+      }
+    };
+
+    if (position) {
+      const isLong = position.side === 'LONG';
+      const compactPosSize = formatCompactSize(position.size);
+      const posY = candleSeries.priceToCoordinate(position.entryPrice);
+      if (posY !== null) {
+        const livePnl =
+          (isLong ? markPrice - position.entryPrice : position.entryPrice - markPrice) *
+          position.size;
+        pushIfVisible({
+          key: 'pill-pos',
+          kind: 'POS',
+          y: Number(posY),
+          price: position.entryPrice,
+          tag: `${isLong ? tr('多', 'L') : tr('空', 'S')} ${position.leverage}x`,
+          metricText: `${compactPosSize} · ${livePnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(livePnl))}`,
+          metricTone: livePnl >= 0 ? 'up' : 'down',
+          tone: isLong ? 'long' : 'short',
+          draggable: false,
+          removable: false,
+          isDragging: false,
+        });
+      }
+
+      if (position.takeProfit && position.takeProfit > 0) {
+        const isDraggingThis = pillDrag?.kind === 'TP';
+        const effPrice = isDraggingThis ? pillDrag.livePrice : position.takeProfit;
+        const tpY = isDraggingThis
+          ? pillDrag.liveY
+          : candleSeries.priceToCoordinate(position.takeProfit);
+        if (tpY !== null) {
+          const estPnl =
+            (isLong ? effPrice - position.entryPrice : position.entryPrice - effPrice) *
+            position.size;
+          pushIfVisible({
+            key: 'pill-tp',
+            kind: 'TP',
+            y: Number(tpY),
+            price: effPrice,
+            tag: 'TP',
+            metricText: `${estPnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(estPnl))}`,
+            metricTone: estPnl >= 0 ? 'up' : 'down',
+            tone: 'tp',
+            draggable: Boolean(onUpdateTpSl),
+            removable: Boolean(onUpdateTpSl),
+            isDragging: isDraggingThis,
+          });
+        }
+      }
+
+      if (position.stopLoss && position.stopLoss > 0) {
+        const isDraggingThis = pillDrag?.kind === 'SL';
+        const effPrice = isDraggingThis ? pillDrag.livePrice : position.stopLoss;
+        const slY = isDraggingThis
+          ? pillDrag.liveY
+          : candleSeries.priceToCoordinate(position.stopLoss);
+        if (slY !== null) {
+          const estPnl =
+            (isLong ? effPrice - position.entryPrice : position.entryPrice - effPrice) *
+            position.size;
+          pushIfVisible({
+            key: 'pill-sl',
+            kind: 'SL',
+            y: Number(slY),
+            price: effPrice,
+            tag: 'SL',
+            metricText: `${estPnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(estPnl))}`,
+            metricTone: estPnl >= 0 ? 'up' : 'down',
+            tone: 'sl',
+            draggable: Boolean(onUpdateTpSl),
+            removable: Boolean(onUpdateTpSl),
+            isDragging: isDraggingThis,
+          });
+        }
+      }
+    }
+
+    for (const ord of openOrders) {
+      const isDraggingThis = pillDrag?.kind === 'LIMIT' && pillDrag.orderId === ord.id;
+      const effPrice = isDraggingThis ? pillDrag.livePrice : ord.price;
+      const ordY = isDraggingThis
+        ? pillDrag.liveY
+        : candleSeries.priceToCoordinate(ord.price);
+      if (ordY === null) continue;
+
+      const compactOrdSize = formatCompactSize(ord.size);
+      const tag = ord.reduceOnly
+        ? ord.side === 'SHORT'
+          ? tr('平多', 'Close L')
+          : tr('平空', 'Close S')
+        : ord.side === 'LONG'
+          ? tr('买多', 'Buy L')
+          : tr('卖空', 'Sell S');
+
+      let metricText = `${compactOrdSize} ${assetSpec.baseUnit}`;
+      let metricTone: 'up' | 'down' | 'neutral' = 'neutral';
+      if (ord.reduceOnly && position) {
+        const estClosePnl =
+          (position.side === 'LONG'
+            ? effPrice - position.entryPrice
+            : position.entryPrice - effPrice) * ord.size;
+        metricText = `${compactOrdSize} · ${estClosePnl >= 0 ? '+' : '-'}$${formatUSDT(Math.abs(estClosePnl))}`;
+        metricTone = estClosePnl >= 0 ? 'up' : 'down';
+      }
+
+      pushIfVisible({
+        key: `pill-ord-${ord.id}`,
+        kind: 'LIMIT',
+        orderId: ord.id,
+        y: Number(ordY),
+        price: effPrice,
+        tag,
+        metricText,
+        metricTone,
+        tone: ord.reduceOnly ? 'reduce' : ord.side === 'LONG' ? 'long' : 'short',
+        draggable: Boolean(onModifyLimitOrder),
+        removable: Boolean(onCancelOrder),
+        isDragging: isDraggingThis,
+      });
+    }
+
+    // Keep slim pills stacked neatly inside the right-hand corridor; only stagger horizontally if cramped
+    raw.sort((a, b) => a.y - b.y);
+    const canStaggerHoriz = stageSize.width >= 600;
+    const laneLastY: number[] = [-999, -999];
+    const resolved: ProjectedPill[] = [];
+
+    for (const item of raw) {
+      const priceChars = item.isDragging ? fmtPrice(item.price).length + 2 : 0;
+      const estWidth = Math.max(
+        82,
+        Math.round(
+          (item.tag.length + item.metricText.length + priceChars) * 6.4 +
+            26 +
+            (item.removable ? 20 : 0)
+        )
+      );
+
+      let displayY = item.y;
+      let laneOffsetPx = 0;
+      if (item.isDragging) {
+        displayY = item.y;
+        laneOffsetPx = 0;
+      } else if (Math.abs(item.y - laneLastY[0]) >= 23) {
+        laneLastY[0] = item.y;
+        displayY = item.y;
+        laneOffsetPx = 0;
+      } else if (laneLastY[0] + 23 <= maxY) {
+        displayY = laneLastY[0] + 23;
+        laneLastY[0] = displayY;
+        laneOffsetPx = 0;
+      } else if (canStaggerHoriz && Math.abs(item.y - laneLastY[1]) >= 23) {
+        laneLastY[1] = item.y;
+        displayY = item.y;
+        laneOffsetPx = 148;
+      } else {
+        displayY = Math.min(maxY, laneLastY[0] + 23);
+        laneLastY[0] = displayY;
+        laneOffsetPx = 0;
+      }
+
+      const pillRight = stageSize.width - 68 - laneOffsetPx;
+      const overlapsCandle =
+        !item.isDragging &&
+        rectOverlapsCandles(
+          {
+            x: Math.max(0, pillRight - estWidth),
+            y: displayY - 10,
+            w: estWidth,
+            h: 20,
+          },
+          visibleCandleObstacles,
+          4,
+          4
+        );
+
+      resolved.push({
+        ...item,
+        displayY,
+        laneOffsetPx,
+        estWidth,
+        overlapsCandle,
+      });
+    }
+
+    return resolved;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    position,
+    openOrders,
+    markPrice,
+    pillDrag,
+    candles,
+    stageSize,
+    overlayTick,
+    visibleCandleObstacles,
+    tr,
+    fmtPrice,
+    onUpdateTpSl,
+    onModifyLimitOrder,
+    onCancelOrder,
+  ]);
+
+  // Project Post-Trade Entry -> Exit Trajectories & auto-place compact PnL badges clear of candles
+  const projectedTrajectories = useMemo(() => {
+    if (effectiveTrajectoryMode === 'OFF') return [];
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    if (!chart || !candleSeries || candles.length === 0 || trades.length === 0) return [];
+
+    const trajectories = buildTradeTrajectories(trades, currentClock);
+    const minCandleTime = candles[0]?.time ?? 0;
+    const rawItems: {
+      traj: TradeTrajectory;
+      exitBucket: number;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      badgeText: string;
+      badgeW: number;
+      badgeH: number;
+    }[] = [];
+
+    for (const traj of trajectories) {
+      const l1 = timeToLogicalIndex(candles, timeframe, traj.entryTime);
+      const l2 = timeToLogicalIndex(candles, timeframe, traj.exitTime);
+      if (l1 === null || l2 === null) continue;
+      const x1 = chart.timeScale().logicalToCoordinate(l1 as Logical);
+      const x2 = chart.timeScale().logicalToCoordinate(l2 as Logical);
+      const y1 = candleSeries.priceToCoordinate(traj.entryPrice);
+      const y2 = candleSeries.priceToCoordinate(traj.exitPrice);
+      if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
+
+      const sign = traj.netPnl >= 0 ? '+' : '-';
+      const tag =
+        traj.action === 'TP'
+          ? 'TP'
+          : traj.action === 'SL'
+            ? 'SL'
+            : traj.action === 'LIQUIDATION'
+              ? 'LIQ'
+              : traj.action === 'PARTIAL_CLOSE'
+                ? tr('减', 'RED')
+                : tr('平', 'CLS');
+      const badgeText = `${sign}$${formatUSDT(Math.abs(traj.netPnl))} ${tag}`;
+      const badgeW = Math.max(66, Math.round(badgeText.length * 6.0 + 12));
+      const exitBucket = getBucketTime(Math.max(minCandleTime, traj.exitTime - 1), timeframe);
+
+      rawItems.push({
+        traj,
+        exitBucket,
+        x1: Number(x1),
+        y1: Number(y1),
+        x2: Number(x2),
+        y2: Number(y2),
+        badgeText,
+        badgeW,
+        badgeH: 17,
+      });
+    }
+
+    if (rawItems.length === 0) return [];
 
     const avoidRects: ScreenRect[] = [
       // Top-left floating OHLC / MA legend area
@@ -2202,13 +2328,12 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       },
     ];
     for (const pill of projectedPills) {
-      const pillW = 210;
-      const pillRight = stageSize.width - 76 - pill.laneOffsetPx;
+      const pillRight = stageSize.width - 68 - pill.laneOffsetPx;
       avoidRects.push({
-        x: Math.max(0, pillRight - pillW),
-        y: pill.displayY - 12,
-        w: pillW,
-        h: 24,
+        x: Math.max(0, pillRight - pill.estWidth),
+        y: pill.displayY - 11,
+        w: pill.estWidth,
+        h: 22,
       });
     }
 
@@ -2222,7 +2347,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         badgeW: r.badgeW,
         badgeH: r.badgeH,
       })),
-      candleObstacles,
+      visibleCandleObstacles,
       {
         minX: 6,
         maxX: Math.max(90, chartAreaWidth - 6),
@@ -2238,7 +2363,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    showTradeTrajectories,
+    effectiveTrajectoryMode,
     trades,
     currentClock,
     candles,
@@ -2246,6 +2371,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     stageSize,
     chartAreaWidth,
     overlayTick,
+    visibleCandleObstacles,
     projectedPills,
     indicators.maList,
     tr,
@@ -2349,10 +2475,14 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
             .sort((a, b) =>
               a.traj.id === hoveredTrajId ? 1 : b.traj.id === hoveredTrajId ? -1 : 0
             )
-            .map(({ traj, x1, y1, x2, y2, badgeText, badgeW, badgeH, layout }) => {
+            .map(({ traj, exitBucket, x1, y1, x2, y2, badgeText, badgeW, badgeH, layout }) => {
               const isWin = traj.netPnl >= 0;
               const color = isWin ? '#00d084' : '#f04452';
               const isHovered = hoveredTrajId === traj.id;
+              const isBucketActive = hoverTimeSec !== null && exitBucket === hoverTimeSec;
+              const showBadge =
+                layout.visible &&
+                (effectiveTrajectoryMode === 'ALL' || isHovered || isBucketActive);
 
               return (
                 <g
@@ -2376,24 +2506,24 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                     x2={x2}
                     y2={y2}
                     stroke={color}
-                    strokeWidth={isHovered ? 2.4 : 1.6}
-                    strokeOpacity={isHovered ? 0.98 : 0.72}
+                    strokeWidth={isHovered || isBucketActive ? 2.2 : 1.4}
+                    strokeOpacity={isHovered || isBucketActive ? 0.96 : 0.6}
                     strokeDasharray="5 4"
                   />
                   {/* Entry hollow dot */}
                   <circle
                     cx={x1}
                     cy={y1}
-                    r={isHovered ? 4.5 : 3.5}
+                    r={isHovered || isBucketActive ? 4.2 : 3.2}
                     fill="#090a0c"
                     stroke={color}
-                    strokeWidth={1.8}
+                    strokeWidth={1.6}
                   />
                   {/* Exit filled dot */}
-                  <circle cx={x2} cy={y2} r={isHovered ? 5 : 3.8} fill={color} />
+                  <circle cx={x2} cy={y2} r={isHovered || isBucketActive ? 4.8 : 3.4} fill={color} />
 
-                  {/* Auto-Avoided Floating Trajectory PnL Badge + Subtle Leader */}
-                  {layout.visible && (
+                  {/* Auto-Avoided Compact Trajectory PnL Badge + Subtle Leader */}
+                  {showBadge && (
                     <>
                       {layout.showLeader && (
                         <>
@@ -2403,22 +2533,23 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                             x2={layout.leaderX}
                             y2={layout.leaderY}
                             stroke={color}
-                            strokeWidth={isHovered ? 1.5 : 1}
-                            strokeOpacity={isHovered ? 0.88 : 0.42}
+                            strokeWidth={isHovered || isBucketActive ? 1.4 : 0.9}
+                            strokeOpacity={isHovered || isBucketActive ? 0.85 : 0.32}
                             strokeDasharray="2 3"
                           />
                           <circle
                             cx={layout.anchorX}
                             cy={layout.anchorY}
-                            r={isHovered ? 2.6 : 1.8}
+                            r={isHovered || isBucketActive ? 2.4 : 1.6}
                             fill={color}
-                            fillOpacity={isHovered ? 0.95 : 0.62}
+                            fillOpacity={isHovered || isBucketActive ? 0.95 : 0.5}
                           />
                         </>
                       )}
                       <g
                         transform={`translate(${layout.badgeX}, ${layout.badgeY})`}
                         style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                        opacity={isHovered || isBucketActive ? 1 : 0.84}
                       >
                         <rect
                           x={0}
@@ -2426,17 +2557,17 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                           width={badgeW}
                           height={badgeH}
                           rx={3}
-                          fill={isHovered ? '#0d1015' : 'rgba(9, 10, 12, 0.82)'}
+                          fill={isHovered || isBucketActive ? '#0d1015' : 'rgba(9, 10, 12, 0.78)'}
                           stroke={color}
-                          strokeOpacity={isHovered ? 0.95 : 0.58}
+                          strokeOpacity={isHovered || isBucketActive ? 0.95 : 0.44}
                           strokeWidth={1}
                         />
                         <text
                           x={badgeW / 2}
-                          y={13}
+                          y={11.8}
                           textAnchor="middle"
                           fill={color}
-                          fontSize={10}
+                          fontSize={9.5}
                           fontFamily="'JetBrains Mono', monospace"
                           fontWeight={600}
                         >
@@ -3682,7 +3813,51 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
           </div>
         )}
 
-        {/* TradingView-Style Interactive On-Chart Pills (Position, TP, SL, Open Limit Orders) */}
+        {/* Non-Occluding Trade Fill Hover Tooltip (replaces cluttered on-candle marker text) */}
+        {hoveredTradeTooltip && (
+          <div
+            className="chart-trade-hover-tooltip"
+            style={{
+              left: `${hoveredTradeTooltip.x}px`,
+              top: `${hoveredTradeTooltip.y}px`,
+            }}
+          >
+            <div className="trade-tip-head">
+              {tr(
+                `本根 K 线成交 (${hoveredTradeTooltip.trades.length})`,
+                `Candle Fills (${hoveredTradeTooltip.trades.length})`
+              )}
+            </div>
+            {hoveredTradeTooltip.trades.map((t) => {
+              const isBuy = t.side === 'LONG';
+              const isClose =
+                t.action === 'CLOSE' ||
+                t.action === 'PARTIAL_CLOSE' ||
+                t.action === 'TP' ||
+                t.action === 'SL' ||
+                t.action === 'LIQUIDATION' ||
+                t.action === 'REVERSE';
+              const toneClass =
+                t.action === 'LIQUIDATION' ? 'is-liq' : isBuy ? 'is-buy' : 'is-sell';
+              return (
+                <div key={t.id} className="trade-tip-row">
+                  <span className={`trade-tip-action ${toneClass}`}>
+                    {tradeActionLabel(t.action, t.side, lang)}
+                  </span>
+                  <span className="trade-tip-price">@{fmtPrice(t.price)}</span>
+                  <span className="trade-tip-size">{formatCompactSize(t.size)}</span>
+                  {isClose && (
+                    <span className={`trade-tip-pnl ${t.realizedPnl >= 0 ? 'up' : 'down'}`}>
+                      {t.realizedPnl >= 0 ? '+' : '-'}${formatUSDT(Math.abs(t.realizedPnl))}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* TradingView-Style Slim On-Chart Pills (docked in right corridor, auto-fade if candles collide) */}
         {projectedPills.length > 0 && (
           <div className="chart-pills-overlay">
             {projectedPills.map((pill) => (
@@ -3690,18 +3865,20 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                 key={pill.key}
                 className={`chart-order-pill tone-${pill.tone} ${
                   pill.draggable ? 'is-draggable' : ''
-                } ${pill.isDragging ? 'is-dragging' : ''}`}
+                } ${pill.isDragging ? 'is-dragging' : ''} ${
+                  pill.overlapsCandle ? 'is-candle-ghost' : ''
+                }`}
                 style={{
                   top: `${pill.displayY}px`,
-                  right: `${76 + pill.laneOffsetPx}px`,
+                  right: `${68 + pill.laneOffsetPx}px`,
                 }}
                 title={
                   pill.draggable
                     ? tr(
-                        '按住上下拖动可直接改价，点击 × 取消',
-                        'Drag vertically to modify price, click × to cancel'
+                        `@${fmtPrice(pill.price)} · 按住上下拖动改价，点击 × 取消`,
+                        `@${fmtPrice(pill.price)} · Drag vertically to modify price, click × to cancel`
                       )
-                    : undefined
+                    : `@${fmtPrice(pill.price)}`
                 }
                 onMouseDown={(ev) => {
                   if (!pill.draggable || pill.kind === 'POS') return;
@@ -3723,7 +3900,9 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                 <span className={`pill-seg-metric tone-${pill.metricTone}`}>
                   {pill.metricText}
                 </span>
-                <span className="pill-seg-price">{fmtPrice(pill.price)}</span>
+                {pill.isDragging && (
+                  <span className="pill-seg-price">{fmtPrice(pill.price)}</span>
+                )}
                 {pill.removable && (
                   <button
                     type="button"

@@ -4,6 +4,7 @@ import {
   PlacedTrajectoryBadge,
   ScreenRect,
   layoutTrajectoryBadges,
+  rectOverlapsCandles,
 } from '../trajectoryBadgeLayout';
 
 function overlaps(a: ScreenRect, b: ScreenRect): boolean {
@@ -166,5 +167,15 @@ describe('layoutTrajectoryBadges (auto K-line occlusion avoidance)', () => {
     expect(partial.anchorX).toBeGreaterThanOrEqual(bounds.minX);
     expect(partial.anchorX).toBeLessThanOrEqual(180);
     assertNoCandleOverlap(partial, candles);
+  });
+
+  it('detects when a right-side order pill collides with visible candles for auto-fade', () => {
+    const candles: CandleObstacle[] = [
+      { x: 640, halfW: 4, yTop: 180, yBottom: 240 },
+      { x: 652, halfW: 4, yTop: 195, yBottom: 255 },
+    ];
+    expect(rectOverlapsCandles({ x: 620, y: 205, w: 130, h: 20 }, candles)).toBe(true);
+    expect(rectOverlapsCandles({ x: 670, y: 205, w: 120, h: 20 }, candles)).toBe(false);
+    expect(rectOverlapsCandles({ x: 620, y: 120, w: 130, h: 20 }, candles)).toBe(false);
   });
 });

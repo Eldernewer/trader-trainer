@@ -22,7 +22,12 @@ import {
 } from 'lucide-react';
 import { BottomAccountPanel } from './components/BottomAccountPanel';
 import { BrandLogo } from './components/BrandLogo';
-import { ChartPane, DrawingToolMode, RRPrefillParams } from './components/ChartPane';
+import {
+  ChartPane,
+  DrawingToolMode,
+  RRPrefillParams,
+  TradeTrajectoryMode,
+} from './components/ChartPane';
 import { DrawingToolbar } from './components/DrawingToolbar';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { MacroInspectorModal } from './components/MacroInspectorModal';
@@ -97,7 +102,7 @@ export const App: React.FC = () => {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(15);
   const [drawingTool, setDrawingTool] = useState<DrawingToolMode>('CURSOR');
-  const [showTradeTrajectories, setShowTradeTrajectories] = useState<boolean>(true);
+  const [trajectoryMode, setTrajectoryMode] = useState<TradeTrajectoryMode>('ALL');
   const [openPopover, setOpenPopover] = useState<'TF' | 'IND' | 'AUTOPAUSE' | null>(null);
   const [prefillOrder, setPrefillOrder] = useState<OrderPrefillRequest | null>(null);
   const [weekendPause, setWeekendPause] = useState<{
@@ -1480,8 +1485,10 @@ export const App: React.FC = () => {
               onSelectTool={setDrawingTool}
               drawingCount={activeSession.drawings.length}
               onClearAll={() => setActiveSession({ ...activeSession, drawings: [] })}
-              showTrajectories={showTradeTrajectories}
-              onToggleTrajectories={() => setShowTradeTrajectories((v) => !v)}
+              trajectoryMode={trajectoryMode}
+              onToggleTrajectories={() =>
+                setTrajectoryMode((m) => (m === 'ALL' ? 'HOVER' : m === 'HOVER' ? 'OFF' : 'ALL'))
+              }
               trajectoryCount={buildTradeTrajectories(activeSession.trades, effectiveClock).length}
             />
             <div
@@ -1578,7 +1585,7 @@ export const App: React.FC = () => {
               }
               macroEvents={macroEvents}
               calendarEnabled={activeSession.calendarEnabled}
-              showTradeTrajectories={showTradeTrajectories}
+              trajectoryMode={trajectoryMode}
               focusRequest={focusRequest}
             />
 
@@ -1673,7 +1680,7 @@ export const App: React.FC = () => {
                 }
                 macroEvents={macroEvents}
                 calendarEnabled={activeSession.calendarEnabled}
-                showTradeTrajectories={showTradeTrajectories}
+                trajectoryMode={trajectoryMode}
                 focusRequest={focusRequest}
               />
             )}

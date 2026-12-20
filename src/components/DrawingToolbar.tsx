@@ -12,7 +12,7 @@ import {
   Trash2,
   TrendingUp,
 } from 'lucide-react';
-import { DrawingToolMode } from './ChartPane';
+import { DrawingToolMode, TradeTrajectoryMode } from './ChartPane';
 import { useI18n } from '../i18n/I18nContext';
 
 interface DrawingToolbarProps {
@@ -20,7 +20,7 @@ interface DrawingToolbarProps {
   onSelectTool: (tool: DrawingToolMode) => void;
   drawingCount: number;
   onClearAll: () => void;
-  showTrajectories: boolean;
+  trajectoryMode: TradeTrajectoryMode;
   onToggleTrajectories: () => void;
   trajectoryCount: number;
 }
@@ -38,7 +38,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
   onSelectTool,
   drawingCount,
   onClearAll,
-  showTrajectories,
+  trajectoryMode,
   onToggleTrajectories,
   trajectoryCount,
 }) => {
@@ -207,17 +207,34 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
 
       <button
         type="button"
-        className={`rail-tool-btn ${showTrajectories ? 'active-traj' : ''}`}
+        className={`rail-tool-btn ${
+          trajectoryMode === 'ALL'
+            ? 'active-traj'
+            : trajectoryMode === 'HOVER'
+              ? 'active-traj-hover'
+              : ''
+        }`}
         onClick={onToggleTrajectories}
         {...bindTip(
-          tr(
-            `成交轨迹连线 · ${showTrajectories ? '已开启' : '已隐藏'}`,
-            `Trade Trajectories · ${showTrajectories ? 'ON' : 'OFF'}`
-          ),
-          tr(
-            `用虚线连接开平仓点位并显示净盈亏 (${trajectoryCount} 笔)`,
-            `Connect Entry → Exit fills with PnL badges (${trajectoryCount} trades)`
-          )
+          trajectoryMode === 'ALL'
+            ? tr('成交轨迹 · 全部显示', 'Trade Trajectories · All Badges')
+            : trajectoryMode === 'HOVER'
+              ? tr('成交轨迹 · 极简悬停', 'Trade Trajectories · Hover-Only')
+              : tr('成交轨迹 · 已隐藏', 'Trade Trajectories · Hidden'),
+          trajectoryMode === 'ALL'
+            ? tr(
+                `自动避让显示全部盈亏标签 (${trajectoryCount} 笔)，点击切为极简悬停`,
+                `Auto-avoiding PnL badges (${trajectoryCount} trades) — click for hover-only`
+              )
+            : trajectoryMode === 'HOVER'
+              ? tr(
+                  `仅显示轨迹连线，悬停 K 线或轨迹浮现盈亏 (${trajectoryCount} 笔)，点击隐藏`,
+                  `Minimal path only; hover candle/path for PnL (${trajectoryCount} trades) — click to hide`
+                )
+              : tr(
+                  `已隐藏全部成交轨迹 (${trajectoryCount} 笔)，点击开启`,
+                  `All trade trajectories hidden (${trajectoryCount} trades) — click to show`
+                )
         )}
       >
         <GitCommitHorizontal size={15} />

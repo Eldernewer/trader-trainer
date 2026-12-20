@@ -5942,19 +5942,27 @@ input {
   transform: translateY(-50%);
   display: inline-flex;
   align-items: stretch;
-  height: 22px;
-  background: rgba(11, 13, 17, 0.94);
+  height: 20px;
+  background: rgba(11, 13, 17, 0.92);
   border: 1px solid #38404b;
   border-radius: 3px;
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 1;
   color: #f2f4f7;
   pointer-events: auto;
   user-select: none;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
-  transition: box-shadow 0.12s ease, border-color 0.12s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42);
+  transition: box-shadow 0.12s ease, border-color 0.12s ease, opacity 0.16s ease;
   white-space: nowrap;
+}
+
+.chart-order-pill.is-candle-ghost {
+  opacity: 0.28;
+}
+
+.chart-order-pill.is-candle-ghost:hover {
+  opacity: 1;
 }
 
 .chart-order-pill.is-draggable {
@@ -5988,9 +5996,9 @@ input {
 .pill-seg-tag {
   display: inline-flex;
   align-items: center;
-  padding: 0 7px;
+  padding: 0 5px;
   font-weight: 700;
-  font-size: 10.5px;
+  font-size: 10px;
   letter-spacing: 0.02em;
 }
 
@@ -6014,10 +6022,13 @@ input {
 .pill-seg-metric {
   display: inline-flex;
   align-items: center;
-  padding: 0 7px;
-  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 0 6px;
   color: #cbd5e1;
   font-weight: 500;
+}
+
+.chart-order-pill.is-dragging .pill-seg-metric {
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .pill-seg-metric.tone-up {
@@ -6935,6 +6946,88 @@ input {
   background: rgba(56, 189, 248, 0.15);
   color: #38bdf8;
   border-color: rgba(56, 189, 248, 0.45);
+}
+
+.rail-tool-btn.active-traj-hover {
+  background: rgba(56, 189, 248, 0.07);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.35);
+  border-style: dashed;
+}
+
+/* Non-occluding Hover Tooltip for On-Candle Trade Executions */
+.chart-trade-hover-tooltip {
+  position: absolute;
+  z-index: 22;
+  pointer-events: none;
+  min-width: 196px;
+  max-width: 248px;
+  padding: 6px 8px;
+  background: rgba(11, 13, 17, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 5px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #e2e8f0;
+  backdrop-filter: blur(6px);
+}
+
+.trade-tip-head {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #94a3b8;
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.trade-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  white-space: nowrap;
+}
+
+.trade-tip-action {
+  font-weight: 700;
+  font-size: 10px;
+}
+
+.trade-tip-action.is-buy {
+  color: #00d084;
+}
+
+.trade-tip-action.is-sell {
+  color: #f04452;
+}
+
+.trade-tip-action.is-liq {
+  color: #f97316;
+}
+
+.trade-tip-price {
+  color: #f8fafc;
+}
+
+.trade-tip-size {
+  color: #94a3b8;
+  margin-left: auto;
+}
+
+.trade-tip-pnl {
+  font-weight: 700;
+}
+
+.trade-tip-pnl.up {
+  color: #00d084;
+}
+
+.trade-tip-pnl.down {
+  color: #f04452;
 }
 
 .rail-tool-btn.rail-clear-btn {

@@ -433,3 +433,31 @@ export function layoutTrajectoryBadges(
 
   return results;
 }
+
+/**
+ * Checks whether a screen-space UI rect (e.g. an on-chart position/TP/SL order pill)
+ * overlaps any visible candlestick body or wick, allowing the UI to auto-fade cleanly.
+ */
+export function rectOverlapsCandles(
+  rect: ScreenRect,
+  candles: CandleObstacle[],
+  padX = 3,
+  padY = 3
+): boolean {
+  if (candles.length === 0) return false;
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const area = rectOverlapArea(
+      rect.x,
+      rect.y,
+      rect.w,
+      rect.h,
+      c.x - c.halfW - padX,
+      c.yTop - padY,
+      (c.halfW + padX) * 2,
+      c.yBottom - c.yTop + padY * 2
+    );
+    if (area > 0) return true;
+  }
+  return false;
+}
