@@ -41,6 +41,12 @@ import {
 import { formatAssetPrice, getAssetSpec, roundAssetPrice } from '../data/assets';
 import { TradeTrajectory, buildTradeTrajectories } from '../engine/tradeTrajectories';
 import { formatUSDT, tradeActionLabel } from '../utils/format';
+import {
+  CandleObstacle,
+  PlacedTrajectoryBadge,
+  ScreenRect,
+  layoutTrajectoryBadges,
+} from '../utils/trajectoryBadgeLayout';
 import { useI18n } from '../i18n/I18nContext';
 
 export type DrawingToolMode =
@@ -1895,42 +1901,6 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawings, candles, timeframe, stageSize, overlayTick, selectedId, hoveredId]);
 
-  // Project Post-Trade Entry -> Exit Trajectories onto SVG coordinates
-  const projectedTrajectories = useMemo(() => {
-    if (!showTradeTrajectories) return [];
-    const chart = chartRef.current;
-    const candleSeries = candleSeriesRef.current;
-    if (!chart || !candleSeries || candles.length === 0 || trades.length === 0) return [];
-
-    const trajectories = buildTradeTrajectories(trades, currentClock);
-    const out: {
-      traj: TradeTrajectory;
-      x1: number;
-      y1: number;
-      x2: number;
-      y2: number;
-    }[] = [];
-
-    for (const traj of trajectories) {
-      const l1 = timeToLogicalIndex(candles, timeframe, traj.entryTime);
-      const l2 = timeToLogicalIndex(candles, timeframe, traj.exitTime);
-      if (l1 === null || l2 === null) continue;
-      const x1 = chart.timeScale().logicalToCoordinate(l1 as Logical);
-      const x2 = chart.timeScale().logicalToCoordinate(l2 as Logical);
-      const y1 = candleSeries.priceToCoordinate(traj.entryPrice);
-      const y2 = candleSeries.priceToCoordinate(traj.exitPrice);
-      if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
-      out.push({
-        traj,
-        x1: Number(x1),
-        y1: Number(y1),
-        x2: Number(x2),
-        y2: Number(y2),
-      });
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showTradeTrajectories, trades, currentClock, candles, timeframe, stageSize, overlayTick]);
   interface ProjectedPill {
     key: string;
     kind: 'POS' | 'TP' | 'SL' | 'LIMIT';
@@ -2119,6 +2089,168 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     onCancelOrder,
   ]);
 
+  const chartAreaWidth = Math.max(120, stageSize.width - 70);
+
+  // Project Post-Trade Entry -> Exit Trajectories & auto-place PnL badges clear of candles
+  const projectedTrajectories = useMemo(() => {
+    if (!showTradeTrajectories) return [];
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    if (!chart || !candleSeries || candles.length === 0 || trades.length === 0) return [];
+
+    const trajectories = buildTradeTrajectories(trades, currentClock);
+    const rawItems: {
+      traj: TradeTrajectory;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      badgeText: string;
+      badgeW: number;
+      badgeH: number;
+    }[] = [];
+
+    for (const traj of trajectories) {
+      const l1 = timeToLogicalIndex(candles, timeframe, traj.entryTime);
+      const l2 = timeToLogicalIndex(candles, timeframe, traj.exitTime);
+      if (l1 === null || l2 === null) continue;
+      const x1 = chart.timeScale().logicalToCoordinate(l1 as Logical);
+      const x2 = chart.timeScale().logicalToCoordinate(l2 as Logical);
+      const y1 = candleSeries.priceToCoordinate(traj.entryPrice);
+      const y2 = candleSeries.priceToCoordinate(traj.exitPrice);
+      if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
+
+      const sign = traj.netPnl >= 0 ? '+' : '-';
+      const tag =
+        traj.action === 'TP'
+          ? 'TP'
+          : traj.action === 'SL'
+            ? 'SL'
+            : traj.action === 'LIQUIDATION'
+              ? 'LIQ'
+              : traj.action === 'PARTIAL_CLOSE'
+                ? tr('减', 'RED')
+                : tr('平', 'CLS');
+      const badgeText = `${sign}$${formatUSDT(Math.abs(traj.netPnl))} · ${tag}`;
+      const badgeW = Math.max(76, badgeText.length * 6.4 + 14);
+
+      rawItems.push({
+        traj,
+        x1: Number(x1),
+        y1: Number(y1),
+        x2: Number(x2),
+        y2: Number(y2),
+        badgeText,
+        badgeW,
+        badgeH: 19,
+      });
+    }
+
+    if (rawItems.length === 0) return [];
+
+    // Collect visible candlestick obstacles so PnL badges automatically dodge K-lines
+    const visRange = chart.timeScale().getVisibleLogicalRange();
+    const startIdx = visRange ? Math.max(0, Math.floor(visRange.from) - 2) : 0;
+    const endIdx = visRange
+      ? Math.min(candles.length - 1, Math.ceil(visRange.to) + 2)
+      : candles.length - 1;
+
+    const visCandles: { x: number; yTop: number; yBottom: number }[] = [];
+    for (let i = startIdx; i <= endIdx; i++) {
+      const c = candles[i];
+      const cx = chart.timeScale().logicalToCoordinate(i as Logical);
+      if (cx === null) continue;
+      const xNum = Number(cx);
+      if (xNum < -24 || xNum > chartAreaWidth + 24) continue;
+      const yHigh = candleSeries.priceToCoordinate(c.high);
+      const yLow = candleSeries.priceToCoordinate(c.low);
+      if (yHigh === null || yLow === null) continue;
+      visCandles.push({
+        x: xNum,
+        yTop: Math.min(Number(yHigh), Number(yLow)),
+        yBottom: Math.max(Number(yHigh), Number(yLow)),
+      });
+    }
+
+    let barSpacing = 8;
+    if (visCandles.length >= 2) {
+      const deltas: number[] = [];
+      for (let i = 1; i < Math.min(visCandles.length, 16); i++) {
+        const d = visCandles[i].x - visCandles[i - 1].x;
+        if (d > 0.5) deltas.push(d);
+      }
+      if (deltas.length > 0) {
+        deltas.sort((a, b) => a - b);
+        barSpacing = deltas[Math.floor(deltas.length / 2)];
+      }
+    }
+    const candleHalfW = Math.max(2, Math.min(10, barSpacing * 0.44));
+    const candleObstacles: CandleObstacle[] = visCandles.map((c) => ({
+      x: c.x,
+      halfW: candleHalfW,
+      yTop: c.yTop,
+      yBottom: c.yBottom,
+    }));
+
+    const avoidRects: ScreenRect[] = [
+      // Top-left floating OHLC / MA legend area
+      {
+        x: 0,
+        y: 0,
+        w: Math.min(chartAreaWidth * 0.72, 460),
+        h: indicators.maList.some((m) => m.enabled) ? 46 : 28,
+      },
+    ];
+    for (const pill of projectedPills) {
+      const pillW = 210;
+      const pillRight = stageSize.width - 76 - pill.laneOffsetPx;
+      avoidRects.push({
+        x: Math.max(0, pillRight - pillW),
+        y: pill.displayY - 12,
+        w: pillW,
+        h: 24,
+      });
+    }
+
+    const placements: PlacedTrajectoryBadge[] = layoutTrajectoryBadges(
+      rawItems.map((r) => ({
+        id: r.traj.id,
+        x1: r.x1,
+        y1: r.y1,
+        x2: r.x2,
+        y2: r.y2,
+        badgeW: r.badgeW,
+        badgeH: r.badgeH,
+      })),
+      candleObstacles,
+      {
+        minX: 6,
+        maxX: Math.max(90, chartAreaWidth - 6),
+        minY: 10,
+        maxY: Math.max(40, stageSize.height - 30),
+        avoidRects,
+      }
+    );
+
+    return rawItems.map((item, idx) => ({
+      ...item,
+      layout: placements[idx],
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    showTradeTrajectories,
+    trades,
+    currentClock,
+    candles,
+    timeframe,
+    stageSize,
+    chartAreaWidth,
+    overlayTick,
+    projectedPills,
+    indicators.maList,
+    tr,
+  ]);
+
   const draftStartCoord = useMemo(() => {
     if (!draftPoint || !chartRef.current || !candleSeriesRef.current) return null;
     const l = timeToLogicalIndex(candles, timeframe, draftPoint.time);
@@ -2140,8 +2272,6 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     set.add(timeframe);
     return (['5m', '15m', '1h', '4h', '1d', '1w'] as Timeframe[]).filter((t) => set.has(t));
   }, [pinnedTimeframes, timeframe]);
-
-  const chartAreaWidth = Math.max(120, stageSize.width - 70);
 
   return (
     <div
@@ -2215,94 +2345,109 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
           onMouseUp={handleStageMouseUp}
         >
           {/* 0. Post-Trade Entry -> Exit Trajectory Lines (Emerald = Profit, Crimson = Loss) */}
-          {projectedTrajectories.map(({ traj, x1, y1, x2, y2 }) => {
-            const isWin = traj.netPnl >= 0;
-            const color = isWin ? '#00d084' : '#f04452';
-            const isHovered = hoveredTrajId === traj.id;
-            const midX = (x1 + x2) / 2;
-            const midY = (y1 + y2) / 2;
-            const sign = traj.netPnl >= 0 ? '+' : '-';
-            const tag =
-              traj.action === 'TP'
-                ? 'TP'
-                : traj.action === 'SL'
-                  ? 'SL'
-                  : traj.action === 'LIQUIDATION'
-                    ? 'LIQ'
-                    : traj.action === 'PARTIAL_CLOSE'
-                      ? tr('减', 'RED')
-                      : tr('平', 'CLS');
-            const badgeText = `${sign}$${formatUSDT(Math.abs(traj.netPnl))} · ${tag}`;
-            const badgeW = Math.max(76, badgeText.length * 6.4 + 14);
-            const badgeX = Math.max(6, Math.min(chartAreaWidth - badgeW - 6, midX - badgeW / 2));
-            const badgeY = Math.max(20, Math.min(stageSize.height - 26, midY - 12));
+          {[...projectedTrajectories]
+            .sort((a, b) =>
+              a.traj.id === hoveredTrajId ? 1 : b.traj.id === hoveredTrajId ? -1 : 0
+            )
+            .map(({ traj, x1, y1, x2, y2, badgeText, badgeW, badgeH, layout }) => {
+              const isWin = traj.netPnl >= 0;
+              const color = isWin ? '#00d084' : '#f04452';
+              const isHovered = hoveredTrajId === traj.id;
 
-            return (
-              <g
-                key={traj.id}
-                className="trade-trajectory-group"
-                onMouseEnter={() => setHoveredTrajId(traj.id)}
-                onMouseLeave={() => setHoveredTrajId((prev) => (prev === traj.id ? null : prev))}
-              >
-                <line
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke="transparent"
-                  strokeWidth={12}
-                  style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
-                />
-                <line
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke={color}
-                  strokeWidth={isHovered ? 2.4 : 1.6}
-                  strokeOpacity={isHovered ? 0.98 : 0.72}
-                  strokeDasharray="5 4"
-                />
-                {/* Entry hollow dot */}
-                <circle
-                  cx={x1}
-                  cy={y1}
-                  r={isHovered ? 4.5 : 3.5}
-                  fill="#090a0c"
-                  stroke={color}
-                  strokeWidth={1.8}
-                />
-                {/* Exit filled dot */}
-                <circle cx={x2} cy={y2} r={isHovered ? 5 : 3.8} fill={color} />
-
-                {/* Floating Trajectory PnL Badge */}
-                <g transform={`translate(${badgeX}, ${badgeY})`} style={{ pointerEvents: 'auto' }}>
-                  <rect
-                    x={0}
-                    y={0}
-                    width={badgeW}
-                    height={19}
-                    rx={3}
-                    fill={isHovered ? '#0d1015' : 'rgba(9, 10, 12, 0.88)'}
-                    stroke={color}
-                    strokeOpacity={isHovered ? 0.95 : 0.55}
-                    strokeWidth={1}
+              return (
+                <g
+                  key={traj.id}
+                  className="trade-trajectory-group"
+                  onMouseEnter={() => setHoveredTrajId(traj.id)}
+                  onMouseLeave={() => setHoveredTrajId((prev) => (prev === traj.id ? null : prev))}
+                >
+                  <line
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke="transparent"
+                    strokeWidth={12}
+                    style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
                   />
-                  <text
-                    x={badgeW / 2}
-                    y={13}
-                    textAnchor="middle"
-                    fill={color}
-                    fontSize={10}
-                    fontFamily="'JetBrains Mono', monospace"
-                    fontWeight={600}
-                  >
-                    {badgeText}
-                  </text>
+                  <line
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke={color}
+                    strokeWidth={isHovered ? 2.4 : 1.6}
+                    strokeOpacity={isHovered ? 0.98 : 0.72}
+                    strokeDasharray="5 4"
+                  />
+                  {/* Entry hollow dot */}
+                  <circle
+                    cx={x1}
+                    cy={y1}
+                    r={isHovered ? 4.5 : 3.5}
+                    fill="#090a0c"
+                    stroke={color}
+                    strokeWidth={1.8}
+                  />
+                  {/* Exit filled dot */}
+                  <circle cx={x2} cy={y2} r={isHovered ? 5 : 3.8} fill={color} />
+
+                  {/* Auto-Avoided Floating Trajectory PnL Badge + Subtle Leader */}
+                  {layout.visible && (
+                    <>
+                      {layout.showLeader && (
+                        <>
+                          <line
+                            x1={layout.anchorX}
+                            y1={layout.anchorY}
+                            x2={layout.leaderX}
+                            y2={layout.leaderY}
+                            stroke={color}
+                            strokeWidth={isHovered ? 1.5 : 1}
+                            strokeOpacity={isHovered ? 0.88 : 0.42}
+                            strokeDasharray="2 3"
+                          />
+                          <circle
+                            cx={layout.anchorX}
+                            cy={layout.anchorY}
+                            r={isHovered ? 2.6 : 1.8}
+                            fill={color}
+                            fillOpacity={isHovered ? 0.95 : 0.62}
+                          />
+                        </>
+                      )}
+                      <g
+                        transform={`translate(${layout.badgeX}, ${layout.badgeY})`}
+                        style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                      >
+                        <rect
+                          x={0}
+                          y={0}
+                          width={badgeW}
+                          height={badgeH}
+                          rx={3}
+                          fill={isHovered ? '#0d1015' : 'rgba(9, 10, 12, 0.82)'}
+                          stroke={color}
+                          strokeOpacity={isHovered ? 0.95 : 0.58}
+                          strokeWidth={1}
+                        />
+                        <text
+                          x={badgeW / 2}
+                          y={13}
+                          textAnchor="middle"
+                          fill={color}
+                          fontSize={10}
+                          fontFamily="'JetBrains Mono', monospace"
+                          fontWeight={600}
+                        >
+                          {badgeText}
+                        </text>
+                      </g>
+                    </>
+                  )}
                 </g>
-              </g>
-            );
-          })}
+              );
+            })}
 
           {/* 0.5 Interactive Rectangle Zones (Supply / Demand / Range / Order Block) */}
           {projectedRects.map(({ drawing: d, x1, y1, x2, y2, left, top, width, height, pctSpan }) => {
