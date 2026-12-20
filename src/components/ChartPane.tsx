@@ -2289,18 +2289,16 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
 
       const sign = traj.netPnl >= 0 ? '+' : '-';
-      const tag =
+      const autoTag =
         traj.action === 'TP'
-          ? 'TP'
+          ? ' TP'
           : traj.action === 'SL'
-            ? 'SL'
+            ? ' SL'
             : traj.action === 'LIQUIDATION'
-              ? 'LIQ'
-              : traj.action === 'PARTIAL_CLOSE'
-                ? tr('减', 'RED')
-                : tr('平', 'CLS');
-      const badgeText = `${sign}$${formatUSDT(Math.abs(traj.netPnl))} ${tag}`;
-      const badgeW = Math.max(66, Math.round(badgeText.length * 6.0 + 12));
+              ? ' LIQ'
+              : '';
+      const badgeText = `${sign}$${formatUSDT(Math.abs(traj.netPnl))}${autoTag}`;
+      const badgeW = Math.max(52, Math.round(badgeText.length * 6.0 + 12));
       const exitBucket = getBucketTime(Math.max(minCandleTime, traj.exitTime - 1), timeframe);
 
       rawItems.push({
@@ -2470,115 +2468,162 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
           onMouseMove={handleStageMouseMove}
           onMouseUp={handleStageMouseUp}
         >
-          {/* 0. Post-Trade Entry -> Exit Trajectory Lines (Emerald = Profit, Crimson = Loss) */}
-          {[...projectedTrajectories]
-            .sort((a, b) =>
-              a.traj.id === hoveredTrajId ? 1 : b.traj.id === hoveredTrajId ? -1 : 0
-            )
-            .map(({ traj, exitBucket, x1, y1, x2, y2, badgeText, badgeW, badgeH, layout }) => {
-              const isWin = traj.netPnl >= 0;
-              const color = isWin ? '#00d084' : '#f04452';
-              const isHovered = hoveredTrajId === traj.id;
-              const isBucketActive = hoverTimeSec !== null && exitBucket === hoverTimeSec;
-              const showBadge =
-                layout.visible &&
-                (effectiveTrajectoryMode === 'ALL' || isHovered || isBucketActive);
+          {/* 0. Post-Trade Entry -> Exit Trajectory Lines with Spotlight Isolation */}
+          {(() => {
+            const hasTrajFocus =
+              hoveredTrajId !== null ||
+              (hoverTimeSec !== null &&
+                projectedTrajectories.some((t) => t.exitBucket === hoverTimeSec));
+            return [...projectedTrajectories]
+              .sort((a, b) => {
+                const aFocus =
+                  a.traj.id === hoveredTrajId ||
+                  (hoverTimeSec !== null && a.exitBucket === hoverTimeSec);
+                const bFocus =
+                  b.traj.id === hoveredTrajId ||
+                  (hoverTimeSec !== null && b.exitBucket === hoverTimeSec);
+                return aFocus === bFocus ? 0 : aFocus ? 1 : -1;
+              })
+              .map(({ traj, exitBucket, x1, y1, x2, y2, badgeText, badgeW, badgeH, layout }) => {
+                const isWin = traj.netPnl >= 0;
+                const color = isWin ? '#00d084' : '#f04452';
+                const isHovered = hoveredTrajId === traj.id;
+                const isBucketActive = hoverTimeSec !== null && exitBucket === hoverTimeSec;
+                const isFocused = isHovered || isBucketActive;
+                const isDimmed = hasTrajFocus && !isFocused;
+                const showBadge =
+                  layout.visible && (effectiveTrajectoryMode === 'ALL' || isFocused);
 
-              return (
-                <g
-                  key={traj.id}
-                  className="trade-trajectory-group"
-                  onMouseEnter={() => setHoveredTrajId(traj.id)}
-                  onMouseLeave={() => setHoveredTrajId((prev) => (prev === traj.id ? null : prev))}
-                >
-                  <line
-                    x1={x1}
-                    y1={y1}
-                    x2={x2}
-                    y2={y2}
-                    stroke="transparent"
-                    strokeWidth={12}
-                    style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
-                  />
-                  <line
-                    x1={x1}
-                    y1={y1}
-                    x2={x2}
-                    y2={y2}
-                    stroke={color}
-                    strokeWidth={isHovered || isBucketActive ? 2.2 : 1.4}
-                    strokeOpacity={isHovered || isBucketActive ? 0.96 : 0.6}
-                    strokeDasharray="5 4"
-                  />
-                  {/* Entry hollow dot */}
-                  <circle
-                    cx={x1}
-                    cy={y1}
-                    r={isHovered || isBucketActive ? 4.2 : 3.2}
-                    fill="#090a0c"
-                    stroke={color}
-                    strokeWidth={1.6}
-                  />
-                  {/* Exit filled dot */}
-                  <circle cx={x2} cy={y2} r={isHovered || isBucketActive ? 4.8 : 3.4} fill={color} />
-
-                  {/* Auto-Avoided Compact Trajectory PnL Badge + Subtle Leader */}
-                  {showBadge && (
-                    <>
-                      {layout.showLeader && (
-                        <>
-                          <line
-                            x1={layout.anchorX}
-                            y1={layout.anchorY}
-                            x2={layout.leaderX}
-                            y2={layout.leaderY}
-                            stroke={color}
-                            strokeWidth={isHovered || isBucketActive ? 1.4 : 0.9}
-                            strokeOpacity={isHovered || isBucketActive ? 0.85 : 0.32}
-                            strokeDasharray="2 3"
-                          />
-                          <circle
-                            cx={layout.anchorX}
-                            cy={layout.anchorY}
-                            r={isHovered || isBucketActive ? 2.4 : 1.6}
-                            fill={color}
-                            fillOpacity={isHovered || isBucketActive ? 0.95 : 0.5}
-                          />
-                        </>
-                      )}
-                      <g
-                        transform={`translate(${layout.badgeX}, ${layout.badgeY})`}
-                        style={{ pointerEvents: 'auto', cursor: 'pointer' }}
-                        opacity={isHovered || isBucketActive ? 1 : 0.84}
-                      >
-                        <rect
-                          x={0}
-                          y={0}
-                          width={badgeW}
-                          height={badgeH}
-                          rx={3}
-                          fill={isHovered || isBucketActive ? '#0d1015' : 'rgba(9, 10, 12, 0.78)'}
+                return (
+                  <g
+                    key={traj.id}
+                    className="trade-trajectory-group"
+                    opacity={isDimmed ? 0.12 : 1}
+                    style={{ transition: 'opacity 0.14s ease' }}
+                    onMouseEnter={() => setHoveredTrajId(traj.id)}
+                    onMouseLeave={() => setHoveredTrajId((prev) => (prev === traj.id ? null : prev))}
+                  >
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke="transparent"
+                      strokeWidth={12}
+                      style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+                    />
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke={color}
+                      strokeWidth={isFocused ? 2.4 : 1.05}
+                      strokeOpacity={isFocused ? 0.98 : 0.28}
+                      strokeDasharray={isFocused ? undefined : '4 4'}
+                      style={
+                        isFocused
+                          ? { filter: `drop-shadow(0 0 4px ${color})` }
+                          : undefined
+                      }
+                    />
+                    {/* Spotlight rings on entry & exit dots when hovered */}
+                    {isFocused && (
+                      <>
+                        <circle
+                          cx={x1}
+                          cy={y1}
+                          r={8}
+                          fill="none"
                           stroke={color}
-                          strokeOpacity={isHovered || isBucketActive ? 0.95 : 0.44}
-                          strokeWidth={1}
+                          strokeOpacity={0.42}
+                          strokeWidth={1.4}
                         />
-                        <text
-                          x={badgeW / 2}
-                          y={11.8}
-                          textAnchor="middle"
-                          fill={color}
-                          fontSize={9.5}
-                          fontFamily="'JetBrains Mono', monospace"
-                          fontWeight={600}
+                        <circle
+                          cx={x2}
+                          cy={y2}
+                          r={8}
+                          fill="none"
+                          stroke={color}
+                          strokeOpacity={0.48}
+                          strokeWidth={1.4}
+                        />
+                      </>
+                    )}
+                    {/* Entry hollow dot */}
+                    <circle
+                      cx={x1}
+                      cy={y1}
+                      r={isFocused ? 4.4 : 2.6}
+                      fill="#090a0c"
+                      stroke={color}
+                      strokeWidth={isFocused ? 2 : 1.4}
+                    />
+                    {/* Exit filled dot */}
+                    <circle cx={x2} cy={y2} r={isFocused ? 5 : 2.8} fill={color} />
+
+                    {/* Auto-Avoided Minimal Trajectory PnL Badge + Subtle Leader */}
+                    {showBadge && (
+                      <>
+                        {layout.showLeader && (
+                          <>
+                            <line
+                              x1={layout.anchorX}
+                              y1={layout.anchorY}
+                              x2={layout.leaderX}
+                              y2={layout.leaderY}
+                              stroke={color}
+                              strokeWidth={isFocused ? 1.4 : 0.85}
+                              strokeOpacity={isFocused ? 0.9 : 0.26}
+                              strokeDasharray="2 3"
+                            />
+                            <circle
+                              cx={layout.anchorX}
+                              cy={layout.anchorY}
+                              r={isFocused ? 2.6 : 1.4}
+                              fill={color}
+                              fillOpacity={isFocused ? 0.96 : 0.42}
+                            />
+                          </>
+                        )}
+                        <g
+                          transform={`translate(${layout.badgeX}, ${layout.badgeY})`}
+                          style={{
+                            pointerEvents: 'auto',
+                            cursor: 'pointer',
+                            filter: isFocused ? `drop-shadow(0 0 6px ${color}55)` : undefined,
+                          }}
+                          opacity={isFocused ? 1 : 0.78}
                         >
-                          {badgeText}
-                        </text>
-                      </g>
-                    </>
-                  )}
-                </g>
-              );
-            })}
+                          <rect
+                            x={0}
+                            y={0}
+                            width={badgeW}
+                            height={badgeH}
+                            rx={3}
+                            fill={isFocused ? '#0d1015' : 'rgba(9, 10, 12, 0.76)'}
+                            stroke={color}
+                            strokeOpacity={isFocused ? 0.98 : 0.38}
+                            strokeWidth={isFocused ? 1.35 : 1}
+                          />
+                          <text
+                            x={badgeW / 2}
+                            y={11.8}
+                            textAnchor="middle"
+                            fill={color}
+                            fontSize={9.5}
+                            fontFamily="'JetBrains Mono', monospace"
+                            fontWeight={600}
+                          >
+                            {badgeText}
+                          </text>
+                        </g>
+                      </>
+                    )}
+                  </g>
+                );
+              });
+          })()}
 
           {/* 0.5 Interactive Rectangle Zones (Supply / Demand / Range / Order Block) */}
           {projectedRects.map(({ drawing: d, x1, y1, x2, y2, left, top, width, height, pctSpan }) => {
