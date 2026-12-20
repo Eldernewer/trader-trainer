@@ -2,6 +2,33 @@
 
 All notable changes to **Trader Trainer** will be documented in this file.
 
+## [0.4.1] - 2026-12-20
+
+**Hedge Mode (Dual Long/Short) & Zero-Occlusion Charting** — simultaneous Long & Short positions with a redesigned `Open / Close` order panel, optional **One-Way Discipline** mode, candle-aware auto-avoiding PnL badges with **Hover Spotlight Isolation**, non-occluding execution tooltips, and a backend decoder fix.
+
+### Added
+- **Hedge Mode (Default) & Optional One-Way Discipline**:
+  - Traders can now hold **one Long and one Short position simultaneously**, scaling each side independently with separate Entry prices, TP/SL targets, draggable chart pills, and non-overlapping trade trajectories.
+  - **Isolated Margin** isolates liquidation to the individual leg; **Cross Margin** shares wallet equity across hedged legs and reflects net-exposure risk reduction.
+  - Added an optional **One-Way Discipline** toggle on the launcher (OFF by default) for traders who want strict single-direction training with opposite-side open blocking.
+- **Redesigned `Open / Close` Order Panel**:
+  - Replaced the hidden reduce-only checkbox with an exchange-style **`Open` / `Close`** tab switcher, showing live closable sizes per side and a side selector when both Long and Short are open.
+  - Added inline red validation hints blocking illogical Limit Close prices that cross mark price (e.g., Limit Close Short at or above mark, or Limit Close Long at or below mark).
+
+### Improved
+- **Zero-Occlusion Chart Overlays & Hover Spotlight**:
+  - Built a candle-aware layout engine that automatically positions closed-trade PnL badges in open sky clear of candlesticks, other badges, the top-left OHLC legend, and right-side order pills, linked with subtle leader hairlines.
+  - Simplified PnL badges to clean signed figures (`+$239.31` / `-$57.92`, retaining short tags only for `TP` / `SL` / `LIQ`) and added **Hover Spotlight Isolation** (hovering any trade dims all other trajectories and highlights the focused trade in a crisp glowing solid line with entry/exit rings).
+  - Upgraded the left rail trajectory toggle to a **3-state cycle** (`All Badges` → `Hover-Only` → `Hidden`).
+  - Removed cluttered on-candle long text markers (`Trim Long @...` / `Close Long @...`), keeping clean geometric arrows with an instant **non-occluding candle hover execution tooltip**.
+  - Slimmed active position/TP/SL/limit order pills by ~40%, widened the right-hand chart corridor (`rightOffset`), and added automatic ghost-fading when candlesticks scroll beneath a pill.
+
+### Fixed
+- **Backend Decoder Stability**:
+  - Replaced the external `lzma-purejs` dependency in `/api/market-data` with a zero-dependency TypeScript LZMA1 decoder to resolve a Vercel serverless packaging/decoding error.
+- **Trade Trajectory Pairing**:
+  - Fixed independent Long/Short trajectory pairing in Hedge Mode and resolved legacy `REVERSE` trajectory tracking gaps.
+
 ## [0.4.0] - 2026-12-18
 
 **Drawing Studio & Post-Trade Trajectory Review** — unified TradingView-style left drawing toolbar, 3 new charting/review tools (**Rectangle Zone**, **Fibonacci Retracement**, **Review Text Notes**), **Entry → Exit Trade Trajectories**, and automated README/Banner syncing.
