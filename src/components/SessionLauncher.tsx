@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Check, Download, Trash2 } from 'lucide-react';
 import { ALL_SYMBOLS, ASSET_SPECS, getAssetSpec } from '../data/assets';
 import { loadSavedUsername } from '../data/leaderboardService';
+import { trackEvent } from '../data/telemetryService';
 import { getScenariosForSymbol } from '../data/scenarios';
 import { computeArchiveAnalytics } from '../engine/analytics';
 import { useI18n } from '../i18n/I18nContext';
@@ -535,6 +536,10 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                   'text/csv;charset=utf-8;'
                 );
               }
+              trackEvent({
+                eventType: 'statement_export',
+                metaFlag: settledWithTrades.length === 1 ? 'archive_single' : 'archive_all',
+              });
               setExportedAllOk(true);
               window.setTimeout(() => setExportedAllOk(false), 1800);
             };

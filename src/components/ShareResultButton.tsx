@@ -4,6 +4,7 @@ import { ExternalLink, Share2 } from 'lucide-react';
 import { SessionAnalytics } from '../engine/analytics';
 import { useI18n } from '../i18n/I18nContext';
 import { ReplaySession } from '../types/trading';
+import { trackEvent } from '../data/telemetryService';
 import {
   buildShareCopy,
   copyImageBlobToClipboard,
@@ -157,6 +158,12 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
   };
 
   const handleSharePlatform = async (platform: 'twitter' | 'instagram') => {
+    trackEvent({
+      eventType: 'share_click',
+      symbol: session.symbol,
+      sessionId: session.id,
+      metaFlag: platform,
+    });
     // Open target platform synchronously in click handler to avoid popup blockers
     if (platform === 'twitter') {
       const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareCopy)}`;
@@ -181,6 +188,12 @@ export const ShareResultButton: React.FC<ShareResultButtonProps> = ({
   };
 
   const handleNativeShare = async () => {
+    trackEvent({
+      eventType: 'share_click',
+      symbol: session.symbol,
+      sessionId: session.id,
+      metaFlag: 'native',
+    });
     setOpen(false);
     const blob = await ensureShareImageReady();
     try {

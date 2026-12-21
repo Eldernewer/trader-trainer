@@ -3,6 +3,7 @@ import { Check, Download } from 'lucide-react';
 import { SessionAnalytics } from '../engine/analytics';
 import { useI18n } from '../i18n/I18nContext';
 import { ReplaySession } from '../types/trading';
+import { trackEvent } from '../data/telemetryService';
 import {
   buildStatementFilename,
   buildTradeStatementCsv,
@@ -32,6 +33,12 @@ export const ExportStatementButton: React.FC<ExportStatementButtonProps> = ({
     const csv = buildTradeStatementCsv({ session, stats, sessionTitle, lang });
     const filename = buildStatementFilename(session, stats);
     downloadTextFile(csv, filename, 'text/csv;charset=utf-8;');
+    trackEvent({
+      eventType: 'statement_export',
+      symbol: session.symbol,
+      sessionId: session.id,
+      metaFlag: 'archive_single',
+    });
     setDownloaded(true);
     window.setTimeout(() => setDownloaded(false), 1400);
   };

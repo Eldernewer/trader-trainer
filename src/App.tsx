@@ -36,6 +36,7 @@ import { OrderPanel, OrderPrefillRequest } from './components/OrderPanel';
 import { SessionLauncher } from './components/SessionLauncher';
 import { SettlementModal } from './components/SettlementModal';
 import { MarketDataset, loadMarketDataset } from './data/binanceService';
+import { initTelemetry, trackEvent } from './data/telemetryService';
 import { formatAssetPrice, getAssetSpec, normalizeSymbol } from './data/assets';
 import { buildTradeTrajectories } from './engine/tradeTrajectories';
 import { MagnetMode, resolveEffectiveMagnetMode } from './utils/chartInteraction';
@@ -158,6 +159,23 @@ export const App: React.FC = () => {
   const [newsPopupEnabled, setNewsPopupEnabled] = useState<boolean>(true);
   const [activePopupNews, setActivePopupNews] = useState<NewsFlashItem | null>(null);
   const [popupHoverPaused, setPopupHoverPaused] = useState<boolean>(false);
+
+  // Initialize anonymous page_view & active dwell telemetry once per tab visit
+  useEffect(() => {
+    return initTelemetry();
+  }, []);
+
+  // Track first executed trade per session (deduplicated inside telemetryService)
+  useEffect(() => {
+    if (!activeSession || activeSession.status !== 'ACTIVE' || activeSession.trades.length === 0) {
+      return;
+    }
+    trackEvent({
+      eventType: 'first_trade',
+      symbol: activeSession.symbol,
+      sessionId: activeSession.id,
+    });
+  }, [activeSession?.id, activeSession?.status, activeSession?.trades.length]);
   const pendingStartGuideRef = useRef<boolean>(false);
   const defaultRightWidth =
     typeof window !== 'undefined' && window.innerWidth < 1360 ? 356 : 380;
@@ -405,6 +423,7 @@ export const App: React.FC = () => {
     setLoadingPct(5);
     setLoadingMsg(tr('正在初始化历史回放区间...', 'Initializing historical replay window...'));
 
+    const loadStartMs = performance.now();
     const ds = await loadMarketDataset(
       startSec,
       endSec,
@@ -414,6 +433,13 @@ export const App: React.FC = () => {
       },
       sym
     );
+    const loadDurationMs = Math.round(performance.now() - loadStartMs);
+    trackEvent({
+      eventType: 'market_loaded',
+      symbol: sym,
+      feedSource: ds.source,
+      durationMs: loadDurationMs,
+    });
 
     // For non-24/7 assets (Gold / Nasdaq), snap starting clock to the first available bar >= startSec
     const firstActiveBarIdx = lowerBoundTime(ds.minuteBars, startSec);
@@ -474,6 +500,15 @@ export const App: React.FC = () => {
 
     await saveSession(newSession);
     await refreshSavedList();
+
+    trackEvent({
+      eventType: 'session_start',
+      symbol: sym,
+      mode: cfg.scenarioId ? 'SCENARIO' : 'RANDOM',
+      scenarioId: cfg.scenarioId,
+      sessionId: newSession.id,
+      metaFlag: newSession.positionMode,
+    });
 
     setDataset(ds);
     setActiveSession(newSession);
@@ -541,6 +576,11 @@ export const App: React.FC = () => {
 
     setDataset(ds);
     setActiveSession(upgraded);
+    trackEvent({
+      eventType: 'session_resume',
+      symbol: sym,
+      sessionId: upgraded.id,
+    });
     setWarmupClock(null);
     setIsPlaying(false);
     setWeekendPause(null);
@@ -684,6 +724,12 @@ export const App: React.FC = () => {
         setWeekendPause(null);
         setFridayAlarm(null);
         setShowSettlement(true);
+        trackEvent({
+          eventType: 'session_settled',
+          symbol: next.symbol,
+          mode: next.scenarioId ? 'SCENARIO' : 'RANDOM',
+          sessionId: next.id,
+        });
       }
     },
     [dataset, macroEvents, pushToast, tr]
@@ -735,6 +781,12 @@ export const App: React.FC = () => {
     setIsPlaying(false);
     if (next.status === 'COMPLETED') {
       setShowSettlement(true);
+      trackEvent({
+        eventType: 'session_settled',
+        symbol: next.symbol,
+        mode: next.scenarioId ? 'SCENARIO' : 'RANDOM',
+        sessionId: next.id,
+      });
     }
   }, [dataset, weekendPause, macroEvents, pushToast, tr]);
 
@@ -886,6 +938,12 @@ export const App: React.FC = () => {
     setActiveSession(next);
     await saveSession(next);
     setShowSettlement(true);
+    trackEvent({
+      eventType: 'session_settled',
+      symbol: next.symbol,
+      mode: next.scenarioId ? 'SCENARIO' : 'RANDOM',
+      sessionId: next.id,
+    });
   };
 
   if (!activeSession || !dataset) {

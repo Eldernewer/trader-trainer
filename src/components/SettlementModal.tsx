@@ -6,6 +6,7 @@ import {
   submitLeaderboardScore,
 } from '../data/leaderboardService';
 import { formatAssetPrice, getAssetSpec } from '../data/assets';
+import { trackEvent } from '../data/telemetryService';
 import { ReplaySession } from '../types/trading';
 import {
   formatPct,
@@ -130,6 +131,12 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
     });
     const filename = buildStatementFilename(session, stats);
     downloadTextFile(csv, filename, 'text/csv;charset=utf-8;');
+    trackEvent({
+      eventType: 'statement_export',
+      symbol: session.symbol,
+      sessionId: session.id,
+      metaFlag: 'settlement',
+    });
     setExportedCsvOk(true);
     window.setTimeout(() => setExportedCsvOk(false), 1800);
   };
@@ -165,6 +172,11 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
       return;
     }
     setLbResult({ rank: res.rank ?? 1, totalCount: res.totalCount ?? 1 });
+    trackEvent({
+      eventType: 'leaderboard_submit',
+      symbol: session.symbol,
+      sessionId: session.id,
+    });
   };
 
   // Build clean SVG path for equity curve

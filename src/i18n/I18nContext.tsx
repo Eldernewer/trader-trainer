@@ -83,6 +83,9 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (typeof window !== 'undefined') {
       const hostLang = detectLangFromHost(window.location.hostname);
       const curPath = window.location.pathname.toLowerCase();
+      if (curPath === '/admin' || curPath.startsWith('/admin/')) {
+        return;
+      }
       // Sync URL path (/zh or /en) so copying the address bar preserves the exact language
       if (
         !hostLang ||
