@@ -151,7 +151,7 @@ export const AdminDashboard: React.FC = () => {
         <div className="admin-gate-card">
           <div className="admin-gate-top">
             <div className="admin-brand-row">
-              <BrandLogo size={26} />
+              <BrandLogo size={26} showWordmark={false} />
               <div className="admin-brand-text">
                 <strong>TRADER TRAINER</strong>
                 <span>{tr('开发者私有统计看板', 'DEVELOPER ANALYTICS')}</span>
@@ -268,7 +268,7 @@ export const AdminDashboard: React.FC = () => {
       <header className="admin-topbar">
         <div className="admin-topbar-left">
           <a href={lang === 'en' ? '/en' : '/zh'} className="admin-brand-row">
-            <BrandLogo size={24} />
+            <BrandLogo size={24} showWordmark={false} />
             <div className="admin-brand-text">
               <strong>TRADER TRAINER</strong>
               <span>{tr('开发者私有统计看板', 'DEVELOPER ANALYTICS')}</span>
