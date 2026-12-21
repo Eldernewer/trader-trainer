@@ -5,7 +5,6 @@ import {
   buildMultiSessionCsv,
   buildStatementFilename,
   buildTradeStatementCsv,
-  buildTradeStatementMarkdown,
   escapeCsvCell,
 } from '../tradeExport';
 
@@ -108,20 +107,20 @@ describe('tradeExport', () => {
     expect(csv).toContain('347.55');
   });
 
-  it('builds localized Chinese Markdown report with AI coaching prompt', () => {
+  it('builds localized Chinese CSV headers cleanly', () => {
     const session = makeCompletedSession();
     const stats = computeSessionAnalytics(session, 2225);
-    const md = buildTradeStatementMarkdown({
+    const csv = buildTradeStatementCsv({
       session,
       stats,
       sessionTitle: '黄金突破复盘',
       lang: 'zh',
     });
 
-    expect(md).toContain('# Trader Trainer 复盘交割单 · 黄金突破复盘');
-    expect(md).toContain('`XAUUSD`');
-    expect(md).toContain('请作为资深交易教练');
-    expect(md).toContain('| 2 |');
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv).toContain('Trader Trainer 模拟交易交割单');
+    expect(csv).toContain('黄金突破复盘');
+    expect(csv).toContain('XAUUSD');
   });
 
   it('builds a multi-session ledger CSV and clean filename', () => {

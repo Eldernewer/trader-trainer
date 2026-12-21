@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Check, Copy, Crosshair, Download, Edit3, Image as ImageIcon, RotateCcw, Trophy, Upload, X } from 'lucide-react';
+import { Award, Check, Crosshair, Download, Edit3, Image as ImageIcon, RotateCcw, Trophy, Upload, X } from 'lucide-react';
 import { computeSessionAnalytics } from '../engine/analytics';
 import {
   loadSavedUsername,
@@ -13,11 +13,10 @@ import {
   formatUTC,
   tradeActionLabel,
 } from '../utils/format';
-import { copyTextToClipboard, downloadShareBlob, generateShareCardBlob } from '../utils/shareCard';
+import { downloadShareBlob, generateShareCardBlob } from '../utils/shareCard';
 import {
   buildStatementFilename,
   buildTradeStatementCsv,
-  buildTradeStatementMarkdown,
   downloadTextFile,
 } from '../utils/tradeExport';
 import { localizeSessionName } from '../utils/sessionName';
@@ -60,7 +59,6 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
   const [cardPreview, setCardPreview] = useState<{ blob: Blob; url: string; filename: string } | null>(null);
   const [savedCardOk, setSavedCardOk] = useState<boolean>(false);
   const [exportedCsvOk, setExportedCsvOk] = useState<boolean>(false);
-  const [copiedAiOk, setCopiedAiOk] = useState<boolean>(false);
   const assetSpec = getAssetSpec(session.symbol);
 
   useEffect(() => {
@@ -134,18 +132,6 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
     downloadTextFile(csv, filename, 'text/csv;charset=utf-8;');
     setExportedCsvOk(true);
     window.setTimeout(() => setExportedCsvOk(false), 1800);
-  };
-
-  const handleCopyAiReview = async () => {
-    const md = buildTradeStatementMarkdown({
-      session,
-      stats,
-      sessionTitle: nameInput.trim() || localizedDefaultName,
-      lang,
-    });
-    await copyTextToClipboard(md);
-    setCopiedAiOk(true);
-    window.setTimeout(() => setCopiedAiOk(false), 1800);
   };
 
   const durationDays = Math.max(
@@ -460,26 +446,13 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
                   type="button"
                   className={`statement-export-btn ${exportedCsvOk ? 'is-ok' : ''}`}
                   onClick={handleExportCsv}
-                  title={tr('导出交割单 CSV（Excel / Numbers 直接打开）', 'Download CSV statement for Excel / Numbers')}
+                  title={tr('导出交割单（Excel / Numbers 可直接打开）', 'Export statement (opens directly in Excel / Numbers)')}
                 >
                   {exportedCsvOk ? <Check size={12} /> : <Download size={12} />}
                   <span>
                     {exportedCsvOk
-                      ? tr('已导出 CSV', 'CSV Saved')
-                      : tr('导出交割单 CSV', 'Export CSV')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`statement-export-btn ${copiedAiOk ? 'is-ok' : ''}`}
-                  onClick={handleCopyAiReview}
-                  title={tr('复制 Markdown 交割单，直接粘贴给 ChatGPT / Gemini / Claude 复盘', 'Copy Markdown statement & prompt for ChatGPT / Gemini / Claude review')}
-                >
-                  {copiedAiOk ? <Check size={12} /> : <Copy size={12} />}
-                  <span>
-                    {copiedAiOk
-                      ? tr('已复制 AI 复盘', 'Copied')
-                      : tr('复制 AI 复盘', 'Copy for AI')}
+                      ? tr('已导出交割单', 'Exported')
+                      : tr('导出交割单', 'Export Statement')}
                   </span>
                 </button>
               </div>

@@ -4,7 +4,7 @@ All notable changes to **Trader Trainer** will be documented in this file.
 
 ## [0.4.2] - 2026-12-21
 
-**Precision Charting Feel, Continuous Playback Slider, `1m` Scalping & Post-Settlement Statements** — TradingView-grade OHLC Magnet Mode, `Shift` 0°/45°/90° angle locking & Measure Ruler, continuous 4-stop playback speed slider (`1s=1m` – `1s=1h`), `1m` candlestick timeframe, synced main/sub-pane crosshair time axis, post-settlement CSV & AI-review statement export, and official migration to `tradertrainer.app`.
+**Precision Charting Feel, Continuous Playback Slider, `1m` Scalping & Post-Settlement Statements** — TradingView-grade OHLC Magnet Mode, `Shift` 0°/45°/90° angle locking & Measure Ruler, continuous 4-stop playback speed slider (`1s=1m` – `1s=1h`), `1m` candlestick timeframe, synced main/sub-pane crosshair time axis, one-click post-settlement CSV/Excel statement export, and official migration to `tradertrainer.app`.
 
 ### Added
 - **OHLC Magnet Mode (`OFF` / `WEAK` / `STRONG`)**:
@@ -17,8 +17,8 @@ All notable changes to **Trader Trainer** will be documented in this file.
   - Replaced fixed speed buttons with a piecewise-linear slider anchored at **`1m` · `5m` · `15m` · `1h`** (drag continuously for any integer speed from `1m/s` to `60m/s`, or click any stop), backed by a 20Hz-capped smooth scheduler.
 - **`1m` (1-Minute) Candlestick Timeframe**:
   - Added `1m` charts with a smooth 3,000-bar rolling window and pre-warm support for scalping practice alongside `1s=1m` slow replay (auto-pinned on new and legacy sessions).
-- **Post-Settlement Trade Statement Export (CSV & AI Review)**:
-  - Export settled sessions as Excel/Numbers-ready UTF-8 BOM **CSV** statements or one-click **Copy for AI Review** (structured Markdown statement + coaching prompt for ChatGPT / Gemini / Claude), available inside the Settlement modal and the Launcher Local Archives.
+- **Post-Settlement Trade Statement Export**:
+  - One-click export of settled sessions as Excel/Numbers-ready UTF-8 BOM **CSV** statements (including summary metrics and full execution log), available inside the Settlement modal and the Launcher Local Archives.
 
 ### Improved
 - **Synced Main & Sub-Pane Crosshair Time Axis**:
