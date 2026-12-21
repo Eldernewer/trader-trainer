@@ -27,7 +27,7 @@ export function detectLangFromLocation(): Lang | null {
   if (q === 'en') return 'en';
   if (q === 'zh' || q === 'cn') return 'zh';
 
-  // 3. Dedicated domain / subdomain (e.g. tradertrain-en.vercel.app, en.domain.com, tradertrain-zh.vercel.app, cn.domain.com)
+  // 3. Dedicated domain / subdomain (e.g. en.tradertrainer.app, zh.tradertrainer.app)
   return detectLangFromHost(window.location.hostname);
 }
 

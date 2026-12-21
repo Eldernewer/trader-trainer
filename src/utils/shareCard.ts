@@ -5,12 +5,17 @@ import { ReplaySession } from '../types/trading';
 import { formatPct, formatUSDT, formatUTC } from './format';
 
 export const PRODUCT_NAME = 'Trader Trainer';
-export const PRODUCT_URL = 'https://tradertrain.vercel.app';
+export const PRODUCT_URL = 'https://tradertrainer.app';
+export const PRODUCT_X_HANDLE = '@HiTraderTrainer';
 
 export function getProductShareUrl(lang: 'zh' | 'en' = 'zh'): string {
   if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
-    const host = window.location.hostname;
-    if (host !== 'localhost' && host !== '127.0.0.1') {
+    const host = window.location.hostname.toLowerCase();
+    if (
+      host !== 'localhost' &&
+      host !== '127.0.0.1' &&
+      !host.endsWith('.vercel.app')
+    ) {
       const hostLang = detectLangFromHost(host);
       if (hostLang === lang) {
         return window.location.origin;
@@ -67,7 +72,7 @@ export function buildShareCopy(input: ShareCardInput): string {
       ``,
       `${PRODUCT_NAME} — Zero-lookahead historical market replay & trading discipline terminal`,
       `Try free: ${shareUrl}`,
-      hashtag,
+      `${hashtag} ${PRODUCT_X_HANDLE}`,
     ].join('\n');
   }
 
@@ -92,7 +97,7 @@ export function buildShareCopy(input: ShareCardInput): string {
     ``,
     `${PRODUCT_NAME} — 真实历史 K 线回放、仓位风控与交易纪律训练终端`,
     `在线免费训练：${shareUrl}`,
-    hashtagZh,
+    `${hashtagZh} ${PRODUCT_X_HANDLE}`,
   ];
 
   return lines.join('\n');

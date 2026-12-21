@@ -9,8 +9,9 @@
 
 <br />
 
-[![Live ZH](https://img.shields.io/badge/在线体验-中文版-00D084?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/zh)
-[![Live EN](https://img.shields.io/badge/LIVE_TERMINAL-EN-F2F4F7?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/en)
+[![Live ZH](https://img.shields.io/badge/在线体验-中文版-00D084?style=flat-square&labelColor=0D1015)](https://tradertrainer.app/zh)
+[![Live EN](https://img.shields.io/badge/LIVE_TERMINAL-EN-F2F4F7?style=flat-square&labelColor=0D1015)](https://tradertrainer.app/en)
+[![X Follow](https://img.shields.io/badge/X-@HiTraderTrainer-1E232D?style=flat-square&labelColor=090A0C)](https://x.com/HiTraderTrainer)
 [![Release](https://img.shields.io/github/v/release/swen-chan/trader-trainer?style=flat-square&label=RELEASE&labelColor=090A0C&color=1E232D)](https://github.com/swen-chan/trader-trainer/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/swen-chan/trader-trainer/ci.yml?style=flat-square&label=CI&labelColor=090A0C&color=00D084)](https://github.com/swen-chan/trader-trainer/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-1E232D?style=flat-square&labelColor=090A0C)](https://www.typescriptlang.org/)
@@ -21,7 +22,7 @@
 **穿越回真实历史行情，百炼成钢。**  
 Trader Trainer 是一款免费开源的多品种真实历史行情回放与交易模拟引擎——零未来函数、免注册，打开浏览器即可开展随机盲练与历史极端战役复盘。
 
-[打开中文终端 →](https://tradertrain.vercel.app/zh) &nbsp;&nbsp;|&nbsp;&nbsp; [Launch English Terminal →](https://tradertrain.vercel.app/en)
+[打开中文终端 →](https://tradertrainer.app/zh) &nbsp;&nbsp;|&nbsp;&nbsp; [Launch English Terminal →](https://tradertrainer.app/en)
 
 </div>
 
@@ -126,7 +127,7 @@ flowchart LR
 
 ## 本地开发
 
-> 如需直接体验完整的云端 Dukascopy 机构数据源与全网实时排行榜，推荐直接访问官方线上终端：**[tradertrain.vercel.app/zh](https://tradertrain.vercel.app/zh)**（或 **[/en](https://tradertrain.vercel.app/en)**）。
+> 如需直接体验完整的云端 Dukascopy 机构数据源与全网实时排行榜，推荐直接访问官方线上终端：**[tradertrainer.app/zh](https://tradertrainer.app/zh)**（或 **[/en](https://tradertrainer.app/en)**）。
 
 ```bash
 git clone https://github.com/swen-chan/trader-trainer.git
@@ -146,8 +147,12 @@ npm run build
 
 ---
 
-## 版本日志与反馈
+## 版本日志与联系我们
 
+- 官方网址：[tradertrainer.app/zh](https://tradertrainer.app/zh) · [tradertrainer.app/en](https://tradertrainer.app/en)
+- 官方 X (Twitter)：[@HiTraderTrainer](https://x.com/HiTraderTrainer)
+- 官方邮箱：[hi@tradertrainer.app](mailto:hi@tradertrainer.app)
+- Telegram 交易员交流群：[点击加入](https://t.me/+XWix2AWuj2E3YzE1)
 - 更新日志：[CHANGELOG.md](./CHANGELOG.md) · [GitHub Releases](https://github.com/swen-chan/trader-trainer/releases)
 - 欢迎通过 [GitHub Issues](https://github.com/swen-chan/trader-trainer/issues) 反馈问题、提出建议或提交 Pull Request。
 

@@ -633,7 +633,7 @@ describe('Perpetual futures matching engine', () => {
   it('blocks cross-origin abuse on /api/market-data and /api/leaderboard and rejects spam scores', async () => {
     // 1. Cross-origin request to market-data proxy must return 403 and never wildcard CORS
     const badProxy = await marketDataGET(
-      new Request('https://tradertrain.vercel.app/api/market-data?symbol=XAUUSD&granularity=day&year=2024', {
+      new Request('https://tradertrainer.app/api/market-data?symbol=XAUUSD&granularity=day&year=2024', {
         headers: { Origin: 'https://other-site.example.com' },
       })
     );
@@ -642,7 +642,7 @@ describe('Perpetual futures matching engine', () => {
 
     // 2. Cross-origin POST to leaderboard must return 403
     const badPost = await leaderboardPOST(
-      new Request('https://tradertrain.vercel.app/api/leaderboard', {
+      new Request('https://tradertrainer.app/api/leaderboard', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -655,7 +655,7 @@ describe('Perpetual futures matching engine', () => {
 
     // 3. Headerless production POST (casual curl bot) must return 403
     const curlPost = await leaderboardPOST(
-      new Request('https://tradertrain.vercel.app/api/leaderboard', {
+      new Request('https://tradertrainer.app/api/leaderboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: 'ses_bad_2', username: 'BotUser', totalExecutions: 2, returnPct: 10, maxDrawdownPct: 1 }),
@@ -665,11 +665,11 @@ describe('Perpetual futures matching engine', () => {
 
     // 4. Same-origin absurd overflow score (>1,000,000% return) must return 400
     const spamScore = await leaderboardPOST(
-      new Request('https://tradertrain.vercel.app/api/leaderboard', {
+      new Request('https://tradertrainer.app/api/leaderboard', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Origin: 'https://tradertrain.vercel.app',
+          Origin: 'https://tradertrainer.app',
           'x-forwarded-for': '10.0.0.4',
         },
         body: JSON.stringify({
@@ -694,11 +694,11 @@ describe('Perpetual futures matching engine', () => {
     // 5. Same IP submitting >2 times within 1 minute must be rate-limited (429)
     const makeSameIpReq = (idx: number) =>
       leaderboardPOST(
-        new Request('https://tradertrain.vercel.app/api/leaderboard', {
+        new Request('https://tradertrainer.app/api/leaderboard', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Origin: 'https://tradertrain.vercel.app',
+            Origin: 'https://tradertrainer.app',
             'x-forwarded-for': '10.0.0.99',
           },
           body: JSON.stringify({

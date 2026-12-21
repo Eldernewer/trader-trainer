@@ -9,8 +9,9 @@
 
 <br />
 
-[![Live EN](https://img.shields.io/badge/LIVE_TERMINAL-EN-F2F4F7?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/en)
-[![Live ZH](https://img.shields.io/badge/在线体验-中文版-00D084?style=flat-square&labelColor=0D1015)](https://tradertrain.vercel.app/zh)
+[![Live EN](https://img.shields.io/badge/LIVE_TERMINAL-EN-F2F4F7?style=flat-square&labelColor=0D1015)](https://tradertrainer.app/en)
+[![Live ZH](https://img.shields.io/badge/在线体验-中文版-00D084?style=flat-square&labelColor=0D1015)](https://tradertrainer.app/zh)
+[![X Follow](https://img.shields.io/badge/X-@HiTraderTrainer-1E232D?style=flat-square&labelColor=090A0C)](https://x.com/HiTraderTrainer)
 [![Release](https://img.shields.io/github/v/release/swen-chan/trader-trainer?style=flat-square&label=RELEASE&labelColor=090A0C&color=1E232D)](https://github.com/swen-chan/trader-trainer/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/swen-chan/trader-trainer/ci.yml?style=flat-square&label=CI&labelColor=090A0C&color=00D084)](https://github.com/swen-chan/trader-trainer/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-1E232D?style=flat-square&labelColor=090A0C)](https://www.typescriptlang.org/)
@@ -21,7 +22,7 @@
 **Step back into real historical markets. Forge steel discipline.**  
 A free, open-source multi-asset historical market replay & trading simulator — built for chart traders to practice execution, sizing, and risk control under real historical volatility. Zero lookahead, no sign-up required.
 
-[Launch English Terminal →](https://tradertrain.vercel.app/en) &nbsp;&nbsp;|&nbsp;&nbsp; [打开中文终端 →](https://tradertrain.vercel.app/zh)
+[Launch English Terminal →](https://tradertrainer.app/en) &nbsp;&nbsp;|&nbsp;&nbsp; [打开中文终端 →](https://tradertrainer.app/zh)
 
 </div>
 
@@ -126,7 +127,7 @@ flowchart LR
 
 ## Local Development
 
-> To trade right away with the hosted Dukascopy data proxy and Global Leaderboard, launch the live terminal at **[tradertrain.vercel.app/en](https://tradertrain.vercel.app/en)** (or **[/zh](https://tradertrain.vercel.app/zh)**).
+> To trade right away with the hosted Dukascopy data proxy and Global Leaderboard, launch the live terminal at **[tradertrainer.app/en](https://tradertrainer.app/en)** (or **[/zh](https://tradertrainer.app/zh)**).
 
 ```bash
 git clone https://github.com/swen-chan/trader-trainer.git
@@ -146,8 +147,12 @@ npm run build
 
 ---
 
-## Releases & Feedback
+## Releases & Contact
 
+- Live Terminal: [tradertrainer.app/en](https://tradertrainer.app/en) · [tradertrainer.app/zh](https://tradertrainer.app/zh)
+- Official X (Twitter): [@HiTraderTrainer](https://x.com/HiTraderTrainer)
+- Official Email: [hi@tradertrainer.app](mailto:hi@tradertrainer.app)
+- Telegram Community: [Join Trader Trainer Group](https://t.me/+XWix2AWuj2E3YzE1)
 - Version history: [CHANGELOG.md](./CHANGELOG.md) · [GitHub Releases](https://github.com/swen-chan/trader-trainer/releases)
 - Bug reports, feature ideas, and pull requests are always welcome via [GitHub Issues](https://github.com/swen-chan/trader-trainer/issues).
 
