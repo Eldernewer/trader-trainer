@@ -683,13 +683,15 @@ input {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 62px;
+  width: 74px;
+  flex-shrink: 0;
   padding: 3px 6px;
   border-radius: 2px;
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
   color: var(--text-primary);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -702,7 +704,7 @@ input {
 
 .speed-track-wrap {
   position: relative;
-  width: 124px;
+  width: 128px;
   height: 28px;
   flex-shrink: 0;
   user-select: none;
@@ -710,8 +712,8 @@ input {
 
 .speed-track-rail {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 6px;
+  right: 6px;
   top: 6px;
   height: 3px;
   border-radius: 2px;
@@ -765,8 +767,8 @@ input {
 
 .speed-range-input::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: #ffffff;
   border: 2px solid #090a0c;
@@ -781,8 +783,8 @@ input {
 }
 
 .speed-range-input::-moz-range-thumb {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: #ffffff;
   border: 2px solid #090a0c;
@@ -792,8 +794,8 @@ input {
 
 .speed-stops-row {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 6px;
+  right: 6px;
   top: 15px;
   height: 13px;
 }
@@ -810,19 +812,14 @@ input {
   line-height: 12px;
   cursor: pointer;
   white-space: nowrap;
+  transform: translateX(-50%);
   transition: color 0.12s ease;
 }
 
-.speed-stop-btn.align-start {
-  transform: translateX(0);
-}
-
-.speed-stop-btn.align-mid {
-  transform: translateX(-50%);
-}
-
+.speed-stop-btn.align-start,
+.speed-stop-btn.align-mid,
 .speed-stop-btn.align-end {
-  transform: translateX(-100%);
+  transform: translateX(-50%);
 }
 
 .speed-stop-btn:hover {
@@ -5811,10 +5808,10 @@ input {
   }
 
   .speed-track-wrap {
-    width: 96px;
+    width: 102px;
   }
   .speed-readout {
-    min-width: 56px;
+    width: 68px;
     font-size: 10.5px;
     padding: 2px 5px;
   }
@@ -6629,10 +6626,10 @@ input {
     gap: 3px;
   }
   .speed-track-wrap {
-    width: 106px;
+    width: 110px;
   }
   .speed-readout {
-    min-width: 58px;
+    width: 70px;
     font-size: 10.5px;
   }
   .step-btn {
