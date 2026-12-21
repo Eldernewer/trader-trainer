@@ -209,6 +209,8 @@ export interface ReplaySession {
   maxDrawdownPct: number;
   drawings: DrawingItem[];
   pinnedTimeframes: Timeframe[];
+  /** Set when the user explicitly unpins 1m so legacy migration does not re-add it */
+  tf1mDismissed?: boolean;
   layoutMode: 'SINGLE' | 'DUAL';
   leftTimeframe: Timeframe;
   rightTimeframe: Timeframe;

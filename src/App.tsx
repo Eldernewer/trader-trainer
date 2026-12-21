@@ -502,12 +502,18 @@ export const App: React.FC = () => {
       sym
     );
 
-    // Seamlessly upgrade untouched v1 default EMA20/60/120 to user's preferred EMA 7/25/99
+    // Seamlessly upgrade untouched v1 default EMA20/60/120 and add 1m timeframe to legacy archives
+    const upgradedPinned: Timeframe[] =
+      !saved.tf1mDismissed && !saved.pinnedTimeframes.includes('1m')
+        ? (['1m', ...saved.pinnedTimeframes] as Timeframe[])
+        : saved.pinnedTimeframes;
+
     const upgraded: ReplaySession = {
       ...(isLegacyV1MaList(saved.indicators.maList)
         ? { ...saved, indicators: loadIndicatorPrefs() }
         : saved),
       symbol: sym,
+      pinnedTimeframes: upgradedPinned,
     };
 
     setDataset(ds);
@@ -982,11 +988,20 @@ export const App: React.FC = () => {
               weekendPause !== null ||
               activeSession.status === 'COMPLETED'
             }
-            onClick={handleStepNextBar}
-            title={tr('右方向键 (→) 步进下一根主图 K 线', 'Right Arrow (→): Step next bar')}
+            onClick={(e) => {
+              handleStepNextBar();
+              e.currentTarget.blur();
+            }}
+            title={tr(
+              `跳至当前周期的下一根 K 线 · ${TIMEFRAME_LABELS[activeSession.leftTimeframe]} (→)`,
+              `Step to next ${activeSession.leftTimeframe} candle (→)`
+            )}
+            aria-label={tr(
+              `跳至当前周期的下一根 K 线 (${TIMEFRAME_LABELS[activeSession.leftTimeframe]})`,
+              `Step to next ${activeSession.leftTimeframe} candle`
+            )}
           >
             <SkipForward size={14} />
-            <span>{tr('+1 K线', '+1 Bar')}</span>
           </button>
 
           <div
@@ -1155,7 +1170,11 @@ export const App: React.FC = () => {
                           : ALL_TIMEFRAMES.filter(
                               (t) => t === tf || activeSession.pinnedTimeframes.includes(t)
                             );
-                        setActiveSession({ ...activeSession, pinnedTimeframes: nextList });
+                        setActiveSession({
+                          ...activeSession,
+                          pinnedTimeframes: nextList,
+                          tf1mDismissed: tf === '1m' ? has : activeSession.tf1mDismissed,
+                        });
                       }}
                     />
                     <span>
