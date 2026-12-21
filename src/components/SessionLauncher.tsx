@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpRight, Trash2 } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, Download, Trash2 } from 'lucide-react';
 import { ALL_SYMBOLS, ASSET_SPECS, getAssetSpec } from '../data/assets';
 import { loadSavedUsername } from '../data/leaderboardService';
 import { getScenariosForSymbol } from '../data/scenarios';
@@ -15,7 +15,14 @@ import {
 import { formatPct, formatUSDT, formatUTC } from '../utils/format';
 import { localizeSessionName } from '../utils/sessionName';
 import { BrandLogo } from './BrandLogo';
+import { ExportStatementButton } from './ExportStatementButton';
 import { ShareResultButton } from './ShareResultButton';
+import {
+  buildMultiSessionCsv,
+  buildStatementFilename,
+  buildTradeStatementCsv,
+  downloadTextFile,
+} from '../utils/tradeExport';
 
 interface SessionLauncherProps {
   savedSessions: ReplaySession[];
@@ -123,6 +130,7 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
   const [selectedYear, setSelectedYear] = useState<YearChoice>('ALL');
   const [durationDays, setDurationDays] = useState<number>(7);
   const [oneWayDiscipline, setOneWayDiscipline] = useState<boolean>(false);
+  const [exportedAllOk, setExportedAllOk] = useState<boolean>(false);
   const symbolScenarios = useMemo(
     () => getScenariosForSymbol(selectedSymbol),
     [selectedSymbol]
@@ -491,12 +499,75 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
 
         {/* Bottom Local Archives — Clean Editorial Table */}
         <section className="swiss-archives">
-          <div className="swiss-archives-header">
-            <span className="ruler-label">
-              {tr('LOCAL ARCHIVES / 本地训练存档', 'LOCAL ARCHIVES')}
-            </span>
-            <span className="ruler-current">{savedSessions.length} RECORDS</span>
-          </div>
+          {(() => {
+            const settledWithTrades = savedSessions.filter(
+              (s) => s.status === 'COMPLETED' && s.trades.length > 0
+            );
+            const handleExportAllSettled = () => {
+              if (settledWithTrades.length === 0) return;
+              if (settledWithTrades.length === 1) {
+                const only = settledWithTrades[0];
+                const onlyStats = computeArchiveAnalytics(only);
+                const onlyTitle = localizeSessionName(only.name, lang, only.scenarioId);
+                const csv = buildTradeStatementCsv({
+                  session: only,
+                  stats: onlyStats,
+                  sessionTitle: onlyTitle,
+                  lang,
+                });
+                downloadTextFile(
+                  csv,
+                  buildStatementFilename(only, onlyStats),
+                  'text/csv;charset=utf-8;'
+                );
+              } else {
+                const payloads = settledWithTrades.map((s) => ({
+                  session: s,
+                  stats: computeArchiveAnalytics(s),
+                  sessionTitle: localizeSessionName(s.name, lang, s.scenarioId),
+                  lang,
+                }));
+                const csv = buildMultiSessionCsv(payloads, lang);
+                const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+                downloadTextFile(
+                  csv,
+                  `trader-trainer-settled-statements-${today}.csv`,
+                  'text/csv;charset=utf-8;'
+                );
+              }
+              setExportedAllOk(true);
+              window.setTimeout(() => setExportedAllOk(false), 1800);
+            };
+
+            return (
+              <div className="swiss-archives-header">
+                <span className="ruler-label">
+                  {tr('LOCAL ARCHIVES / 本地训练存档', 'LOCAL ARCHIVES')}
+                </span>
+                <div className="swiss-archives-header-right">
+                  <span className="ruler-current">{savedSessions.length} RECORDS</span>
+                  {settledWithTrades.length > 0 && (
+                    <button
+                      type="button"
+                      className={`statement-export-btn ${exportedAllOk ? 'is-ok' : ''}`}
+                      onClick={handleExportAllSettled}
+                      title={tr(
+                        `导出全部 ${settledWithTrades.length} 局已结算交割单 (CSV)`,
+                        `Export all ${settledWithTrades.length} settled session statements (CSV)`
+                      )}
+                    >
+                      {exportedAllOk ? <Check size={12} /> : <Download size={12} />}
+                      <span>
+                        {exportedAllOk
+                          ? tr('已导出交割单', 'Exported')
+                          : tr('导出交割单', 'Export CSV')}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {savedSessions.length === 0 ? (
             <div className="swiss-archives-empty">
@@ -578,6 +649,14 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
                             variant="table"
                             title={tr('分享此存档战绩', 'Share session result')}
                           />
+                          {s.status === 'COMPLETED' && s.trades.length > 0 && (
+                            <ExportStatementButton
+                              session={s}
+                              stats={archiveStats}
+                              sessionTitle={displaySessionName}
+                              title={tr('导出此存档交割单', 'Export session statement')}
+                            />
+                          )}
                           <button
                             type="button"
                             className="arch-del-btn"

@@ -288,6 +288,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   const rsiChartRef = useRef<IChartApi | null>(null);
   const rsiSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
   const syncingRangeRef = useRef<boolean>(false);
+  const syncingCrosshairRef = useRef<boolean>(false);
 
   // User-resizable heights for Volume / MACD / RSI sub-panes (persisted in localStorage)
   const [paneHeights, setPaneHeights] = useState<{ vol: number; macd: number; rsi: number }>(() => {
@@ -429,6 +430,39 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     }
     return computedRsi[computedRsi.length - 1].value;
   }, [computedRsi, hoverTimeSec]);
+
+  const syncCrosshairFrom = useCallback(
+    (source: 'MAIN' | 'VOL' | 'MACD' | 'RSI', time: Time | null) => {
+      if (syncingCrosshairRef.current) return;
+      syncingCrosshairRef.current = true;
+      const syncOne = (
+        chart: IChartApi | null,
+        series: ISeriesApi<'Candlestick' | 'Histogram' | 'Line'> | null
+      ) => {
+        if (!chart || !series) return;
+        try {
+          if (time !== null) {
+            // Passing NaN as price draws the vertical crosshair & bottom time-axis pill without a bogus horizontal price line
+            chart.setCrosshairPosition(NaN, time, series);
+          } else {
+            chart.clearCrosshairPosition();
+          }
+        } catch {
+          // ignore if target sub-pane has no matching bar yet
+        }
+      };
+
+      try {
+        if (source !== 'MAIN') syncOne(chartRef.current, candleSeriesRef.current);
+        if (source !== 'VOL') syncOne(volChartRef.current, volSeriesRef.current);
+        if (source !== 'MACD') syncOne(macdChartRef.current, macdHistSeriesRef.current);
+        if (source !== 'RSI') syncOne(rsiChartRef.current, rsiSeriesRef.current);
+      } finally {
+        syncingCrosshairRef.current = false;
+      }
+    },
+    []
+  );
 
   const syncLogicalRangeFrom = useCallback(
     (source: 'MAIN' | 'VOL' | 'MACD' | 'RSI', range: LogicalRange | null) => {
@@ -1065,10 +1099,12 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         setHoverLegend(null);
         setHoverMaValues(null);
         setHoverTimeSec(null);
+        syncCrosshairFrom('MAIN', null);
         return;
       }
       const tSec = Number(param.time);
       setHoverTimeSec(tSec);
+      syncCrosshairFrom('MAIN', param.time);
       const data = param.seriesData.get(candleSeries) as
         | { open: number; high: number; low: number; close: number }
         | undefined;
@@ -1124,7 +1160,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       chartRef.current = null;
       candleSeriesRef.current = null;
     };
-  }, [refreshOverlay, syncLogicalRangeFrom]);
+  }, [refreshOverlay, syncLogicalRangeFrom, syncCrosshairFrom]);
 
   // Show time-axis labels only on the bottom-most visible chart pane (Main, Volume, MACD, or RSI)
   useEffect(() => {
@@ -1185,9 +1221,11 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     sub.subscribeCrosshairMove((param) => {
       if (!param.time || !param.point) {
         setHoverTimeSec(null);
+        syncCrosshairFrom('VOL', null);
         return;
       }
       setHoverTimeSec(Number(param.time));
+      syncCrosshairFrom('VOL', param.time);
     });
 
     sub.timeScale().subscribeVisibleLogicalRangeChange((range) => {
@@ -1295,9 +1333,11 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     sub.subscribeCrosshairMove((param) => {
       if (!param.time || !param.point) {
         setHoverTimeSec(null);
+        syncCrosshairFrom('MACD', null);
         return;
       }
       setHoverTimeSec(Number(param.time));
+      syncCrosshairFrom('MACD', param.time);
     });
 
     sub.timeScale().subscribeVisibleLogicalRangeChange((range) => {
@@ -1449,9 +1489,11 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     sub.subscribeCrosshairMove((param) => {
       if (!param.time || !param.point) {
         setHoverTimeSec(null);
+        syncCrosshairFrom('RSI', null);
         return;
       }
       setHoverTimeSec(Number(param.time));
+      syncCrosshairFrom('RSI', param.time);
     });
 
     sub.timeScale().subscribeVisibleLogicalRangeChange((range) => {

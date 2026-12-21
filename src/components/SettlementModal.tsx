@@ -1,20 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Check, Crosshair, Download, Edit3, Image as ImageIcon, RotateCcw, Trophy, Upload, X } from 'lucide-react';
+import { Award, Check, Copy, Crosshair, Download, Edit3, Image as ImageIcon, RotateCcw, Trophy, Upload, X } from 'lucide-react';
 import { computeSessionAnalytics } from '../engine/analytics';
 import {
   loadSavedUsername,
   submitLeaderboardScore,
 } from '../data/leaderboardService';
-import { getAssetSpec } from '../data/assets';
+import { formatAssetPrice, getAssetSpec } from '../data/assets';
 import { ReplaySession } from '../types/trading';
 import {
   formatPct,
-  formatPrice,
   formatUSDT,
   formatUTC,
   tradeActionLabel,
 } from '../utils/format';
-import { downloadShareBlob, generateShareCardBlob } from '../utils/shareCard';
+import { copyTextToClipboard, downloadShareBlob, generateShareCardBlob } from '../utils/shareCard';
+import {
+  buildStatementFilename,
+  buildTradeStatementCsv,
+  buildTradeStatementMarkdown,
+  downloadTextFile,
+} from '../utils/tradeExport';
 import { localizeSessionName } from '../utils/sessionName';
 import { useI18n } from '../i18n/I18nContext';
 import { ShareResultButton } from './ShareResultButton';
@@ -54,6 +59,9 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
   const [generatingCard, setGeneratingCard] = useState<boolean>(false);
   const [cardPreview, setCardPreview] = useState<{ blob: Blob; url: string; filename: string } | null>(null);
   const [savedCardOk, setSavedCardOk] = useState<boolean>(false);
+  const [exportedCsvOk, setExportedCsvOk] = useState<boolean>(false);
+  const [copiedAiOk, setCopiedAiOk] = useState<boolean>(false);
+  const assetSpec = getAssetSpec(session.symbol);
 
   useEffect(() => {
     return () => {
@@ -113,6 +121,31 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
     downloadShareBlob(cardPreview.blob, cardPreview.filename);
     setSavedCardOk(true);
     setTimeout(() => setSavedCardOk(false), 2000);
+  };
+
+  const handleExportCsv = () => {
+    const csv = buildTradeStatementCsv({
+      session,
+      stats,
+      sessionTitle: nameInput.trim() || localizedDefaultName,
+      lang,
+    });
+    const filename = buildStatementFilename(session, stats);
+    downloadTextFile(csv, filename, 'text/csv;charset=utf-8;');
+    setExportedCsvOk(true);
+    window.setTimeout(() => setExportedCsvOk(false), 1800);
+  };
+
+  const handleCopyAiReview = async () => {
+    const md = buildTradeStatementMarkdown({
+      session,
+      stats,
+      sessionTitle: nameInput.trim() || localizedDefaultName,
+      lang,
+    });
+    await copyTextToClipboard(md);
+    setCopiedAiOk(true);
+    window.setTimeout(() => setCopiedAiOk(false), 1800);
   };
 
   const durationDays = Math.max(
@@ -412,15 +445,45 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
           )}
         </div>
 
-        {/* Trade Log with Click-to-Jump on Chart */}
+        {/* Trade Log with Click-to-Jump on Chart & Statement Export */}
         <div className="settlement-trades-section">
-          <div className="curve-header">
+          <div className="curve-header settlement-trades-header">
             <span>
               {tr(
                 '全部成交明细（点击「定位K线」可回到图表查看当时的进出场位置）',
                 'Execution Log (click Locate to jump directly to the candle on chart)'
               )}
             </span>
+            {session.trades.length > 0 && (
+              <div className="statement-export-actions">
+                <button
+                  type="button"
+                  className={`statement-export-btn ${exportedCsvOk ? 'is-ok' : ''}`}
+                  onClick={handleExportCsv}
+                  title={tr('导出交割单 CSV（Excel / Numbers 直接打开）', 'Download CSV statement for Excel / Numbers')}
+                >
+                  {exportedCsvOk ? <Check size={12} /> : <Download size={12} />}
+                  <span>
+                    {exportedCsvOk
+                      ? tr('已导出 CSV', 'CSV Saved')
+                      : tr('导出交割单 CSV', 'Export CSV')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`statement-export-btn ${copiedAiOk ? 'is-ok' : ''}`}
+                  onClick={handleCopyAiReview}
+                  title={tr('复制 Markdown 交割单，直接粘贴给 ChatGPT / Gemini / Claude 复盘', 'Copy Markdown statement & prompt for ChatGPT / Gemini / Claude review')}
+                >
+                  {copiedAiOk ? <Check size={12} /> : <Copy size={12} />}
+                  <span>
+                    {copiedAiOk
+                      ? tr('已复制 AI 复盘', 'Copied')
+                      : tr('复制 AI 复盘', 'Copy for AI')}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
           <div className="settlement-trades-scroll">
             {session.trades.length === 0 ? (
@@ -453,8 +516,10 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
                           {tradeActionLabel(t.action, t.side, lang)}
                         </span>
                       </td>
-                      <td>{formatPrice(t.price)}</td>
-                      <td>{t.size} BTC</td>
+                      <td>{formatAssetPrice(t.price, session.symbol)}</td>
+                      <td>
+                        {t.size} {assetSpec.baseUnit}
+                      </td>
                       <td>{formatUSDT(t.fee)}</td>
                       <td
                         className={

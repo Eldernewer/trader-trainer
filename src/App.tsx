@@ -688,7 +688,7 @@ export const App: React.FC = () => {
     }
   }, [dataset, weekendPause, macroEvents, pushToast, tr]);
 
-  // Continuous playback interval driven by selected speed (5m/s, 15m/s, 60m/s)
+  // Continuous playback interval driven by selected speed (1m/s, 5m/s, 15m/s, 60m/s)
   useEffect(() => {
     if (
       !isPlaying ||
@@ -701,7 +701,7 @@ export const App: React.FC = () => {
       return;
     }
 
-    const intervalMs = speed === 5 ? 200 : speed === 15 ? 67 : 50;
+    const intervalMs = speed === 1 ? 1000 : speed === 5 ? 200 : speed === 15 ? 67 : 50;
     const barsPerTick = speed === 60 ? 3 : 1;
 
     const timer = setInterval(() => {
@@ -966,7 +966,7 @@ export const App: React.FC = () => {
 
           <div className="speed-selector">
             <FastForward size={13} />
-            {([5, 15, 60] as PlaybackSpeed[]).map((sp) => (
+            {([1, 5, 15, 60] as PlaybackSpeed[]).map((sp) => (
               <button
                 key={sp}
                 className={speed === sp ? 'active' : ''}

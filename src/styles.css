@@ -3874,8 +3874,53 @@ input {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.swiss-archives-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settlement-trades-header {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.statement-export-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.statement-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 2px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.statement-export-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--text-secondary);
+}
+
+.statement-export-btn.is-ok {
+  border-color: rgba(0, 208, 132, 0.6);
+  color: var(--up-green);
+  background: rgba(0, 208, 132, 0.1);
 }
 
 .swiss-archives-empty {
