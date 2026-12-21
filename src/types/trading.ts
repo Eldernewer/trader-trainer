@@ -182,11 +182,15 @@ export interface ReplayTriggerEvent {
   shouldPause: boolean;
 }
 
+export type DatasetSource = 'BINANCE' | 'DUKASCOPY' | 'SYNTHETIC_FALLBACK';
+
 export interface ReplaySession {
   id: string;
   name: string;
   scenarioId?: string;
   symbol: MarketSymbol;
+  /** Locks the session to the dataset source it started on so resuming never teleports prices */
+  dataSource?: DatasetSource;
   /** Simulation start UTC seconds */
   startTime: number;
   /** Simulation end UTC seconds */

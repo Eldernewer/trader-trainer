@@ -436,6 +436,7 @@ export const App: React.FC = () => {
       name: cfg.name,
       scenarioId: cfg.scenarioId,
       symbol: sym,
+      dataSource: ds.source,
       startTime: effectiveStartSec,
       endTime: endSec,
       currentClock: effectiveStartSec,
@@ -492,15 +493,36 @@ export const App: React.FC = () => {
     setIsLoading(true);
     setLoadingPct(10);
     setLoadingMsg(tr('正在恢复历史行情缓存...', 'Restoring cached market data...'));
-    const ds = await loadMarketDataset(
+    let ds = await loadMarketDataset(
       saved.startTime,
       saved.endTime,
       (pct, msg) => {
         setLoadingPct(pct);
         setLoadingMsg(msg);
       },
-      sym
+      sym,
+      { forceSynthetic: saved.dataSource === 'SYNTHETIC_FALLBACK' }
     );
+
+    // For legacy archives saved before dataSource locking, check whether recorded trades match
+    // the loaded feed; if wildly off while the deterministic fallback matches, keep the archive
+    // aligned to its original K-lines on resume.
+    if (!saved.dataSource && saved.trades.length > 0 && ds.source !== 'SYNTHETIC_FALLBACK') {
+      const sampleTrade = saved.trades[0];
+      const loadedMark = getCurrentMarkPrice(ds.minuteBars, ds.preWarm['5m'], sampleTrade.time);
+      const realDiffPct =
+        loadedMark > 0 ? Math.abs(sampleTrade.price - loadedMark) / loadedMark : 0;
+      if (realDiffPct > 0.03) {
+        const synDs = await loadMarketDataset(saved.startTime, saved.endTime, undefined, sym, {
+          forceSynthetic: true,
+        });
+        const synMark = getCurrentMarkPrice(synDs.minuteBars, synDs.preWarm['5m'], sampleTrade.time);
+        const synDiffPct = synMark > 0 ? Math.abs(sampleTrade.price - synMark) / synMark : 1;
+        if (synDiffPct < 0.015) {
+          ds = synDs;
+        }
+      }
+    }
 
     // Seamlessly upgrade untouched v1 default EMA20/60/120 and add 1m timeframe to legacy archives
     const upgradedPinned: Timeframe[] =
@@ -513,6 +535,7 @@ export const App: React.FC = () => {
         ? { ...saved, indicators: loadIndicatorPrefs() }
         : saved),
       symbol: sym,
+      dataSource: saved.dataSource ?? ds.source,
       pinnedTimeframes: upgradedPinned,
     };
 

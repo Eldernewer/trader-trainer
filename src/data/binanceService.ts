@@ -564,7 +564,8 @@ export async function loadMarketDataset(
   startTimeSec: number,
   endTimeSec: number,
   onProgress?: (pct: number, message: string) => void,
-  symbol: MarketSymbol = 'BTCUSDT'
+  symbol: MarketSymbol = 'BTCUSDT',
+  options?: { forceSynthetic?: boolean }
 ): Promise<MarketDataset> {
   const spec = getAssetSpec(symbol);
   const weekFloor = getBucketTime(startTimeSec, '1w');
@@ -574,6 +575,11 @@ export async function loadMarketDataset(
   const streamEndDayCeil = Math.ceil(endTimeSec / 86400) * 86400;
 
   const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en';
+
+  if (options?.forceSynthetic) {
+    onProgress?.(100, isEn ? 'Historical data ready' : '历史行情准备就绪');
+    return buildSyntheticFallbackDataset(symbol, startTimeSec, endTimeSec, streamStartSec);
+  }
 
   if (symbol === 'XAUUSD' || symbol === 'US100' || symbol === 'US500' || symbol === 'CN50') {
     try {

@@ -2,6 +2,40 @@
 
 All notable changes to **Trader Trainer** will be documented in this file.
 
+## [0.4.2] - 2026-12-21
+
+**Precision Charting Feel, Continuous Playback Slider, `1m` Scalping & Post-Settlement Statements** — TradingView-grade OHLC Magnet Mode, `Shift` 0°/45°/90° angle locking & Measure Ruler, continuous 4-stop playback speed slider (`1s=1m` – `1s=1h`), `1m` candlestick timeframe, synced main/sub-pane crosshair time axis, post-settlement CSV & AI-review statement export, and official migration to `tradertrainer.app`.
+
+### Added
+- **OHLC Magnet Mode (`OFF` / `WEAK` / `STRONG`)**:
+  - Added a 3-state Magnet toggle on the left drawing rail that snaps drawing points and draggable handles directly to candle Open/High/Low/Close extremes with a live OHLC target ring.
+  - Hold **`⌘` (macOS) / `Ctrl` (Windows/Linux)** anytime to temporarily invert Magnet Mode without leaving the chart.
+- **`Shift` Angle Lock & Measure Ruler (`RULER`)**:
+  - Hold **`Shift`** while drawing or editing trendlines to snap cleanly to **0° horizontal, 45° diagonal, or 90° vertical** with live angle feedback.
+  - Hold **`Shift` + Click/Drag** anywhere on the chart (or select the new Ruler tool) to measure price delta, percentage change, bar count, and elapsed duration without leaving permanent drawings behind.
+- **Continuous 4-Stop Playback Speed Slider (`1s=1m` – `1s=1h`)**:
+  - Replaced fixed speed buttons with a piecewise-linear slider anchored at **`1m` · `5m` · `15m` · `1h`** (drag continuously for any integer speed from `1m/s` to `60m/s`, or click any stop), backed by a 20Hz-capped smooth scheduler.
+- **`1m` (1-Minute) Candlestick Timeframe**:
+  - Added `1m` charts with a smooth 3,000-bar rolling window and pre-warm support for scalping practice alongside `1s=1m` slow replay (auto-pinned on new and legacy sessions).
+- **Post-Settlement Trade Statement Export (CSV & AI Review)**:
+  - Export settled sessions as Excel/Numbers-ready UTF-8 BOM **CSV** statements or one-click **Copy for AI Review** (structured Markdown statement + coaching prompt for ChatGPT / Gemini / Claude), available inside the Settlement modal and the Launcher Local Archives.
+
+### Improved
+- **Synced Main & Sub-Pane Crosshair Time Axis**:
+  - Linked vertical crosshairs across the main candlestick pane and Volume / MACD / RSI sub-panes so hovering any candle highlights the exact date & time on the bottom time axis.
+- **Chart Rendering & Precision Polish**:
+  - Coalesced overlay refreshes with `requestAnimationFrame` on drag/zoom only, added SVG plot-area `<clipPath>` so drawings never bleed over price/time axes, unified multi-asset tick precision during drags, and simplified the step-bar control to a compact icon button.
+- **Official Brand Domain & Bilingual Localization**:
+  - Migrated official links, metadata, and share cards to **`https://tradertrainer.app`** and **`hi@tradertrainer.app`**, and dynamically localized default session & campaign names when switching between Chinese and English.
+
+### Fixed
+- **Off-Screen Trajectory Clipping**:
+  - Upgraded trajectory badges and lines to full 2D viewport clipping so trades whose entry lies above or below a zoomed-in timeframe anchor their PnL badge cleanly at the visible exit with an edge entry-price indicator on hover.
+- **Playback Hotkey Focus**:
+  - Released slider focus on pointer up and exempted range inputs from text-input hotkey blocking so pressing `Space` or `→` immediately after adjusting speed plays/steps without an extra chart click.
+- **Session Resume Feed Consistency**:
+  - Locked each archive to its originating market feed on resume so historical fill coordinates stay aligned with their candles across sessions.
+
 ## [0.4.1] - 2026-12-20
 
 **Hedge Mode (Dual Long/Short) & Zero-Occlusion Charting** — simultaneous Long & Short positions with a redesigned `Open / Close` order panel, optional **One-Way Discipline** mode, candle-aware auto-avoiding PnL badges with **Hover Spotlight Isolation**, non-occluding execution tooltips, and a backend decoder fix.
