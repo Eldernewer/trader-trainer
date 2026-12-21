@@ -48,6 +48,13 @@ import {
   layoutTrajectoryBadges,
   rectOverlapsCandles,
 } from '../utils/trajectoryBadgeLayout';
+import {
+  MagnetMode,
+  MagnetSnapResult,
+  constrainAngle45,
+  formatMeasureDuration,
+  snapPriceToCandleOHLC,
+} from '../utils/chartInteraction';
 import { useI18n } from '../i18n/I18nContext';
 
 export type TradeTrajectoryMode = 'ALL' | 'HOVER' | 'OFF';
@@ -66,6 +73,7 @@ export type DrawingToolMode =
   | 'RECT'
   | 'FIB'
   | 'NOTE'
+  | 'RULER'
   | 'RR_LONG'
   | 'RR_SHORT';
 
@@ -106,6 +114,7 @@ interface ChartPaneProps {
   trades: TradeRecord[];
   drawings: DrawingItem[];
   activeTool: DrawingToolMode;
+  magnetMode?: MagnetMode;
   onAddDrawing: (item: DrawingItem) => void;
   onUpdateDrawing: (item: DrawingItem) => void;
   onRemoveDrawing: (id: string) => void;
@@ -213,6 +222,7 @@ function logicalIndexToTime(candles: Candle[], tf: Timeframe, logical: number): 
 }
 
 export const ChartPane: React.FC<ChartPaneProps> = ({
+  paneId,
   symbol,
   timeframe,
   pinnedTimeframes,
@@ -228,6 +238,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   trades,
   drawings,
   activeTool,
+  magnetMode = 'OFF',
   onAddDrawing,
   onUpdateDrawing,
   onRemoveDrawing,
@@ -310,7 +321,17 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   // Trendline creation state (supports BOTH click-move-click AND press-drag-release!)
   const [draftPoint, setDraftPoint] = useState<DrawingPoint | null>(null);
   const [cursorCoord, setCursorCoord] = useState<{ x: number; y: number } | null>(null);
+  const [draftAngleDeg, setDraftAngleDeg] = useState<0 | 45 | 90 | null>(null);
+  const [magnetSnap, setMagnetSnap] = useState<MagnetSnapResult | null>(null);
   const draftPressPixelRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Temporary Measure Ruler state (Shift + Click/Drag in Cursor mode OR Ruler tool)
+  const [measureState, setMeasureState] = useState<{
+    start: DrawingPoint;
+    end: DrawingPoint;
+    active: boolean;
+  } | null>(null);
+  const measurePressPixelRef = useRef<{ x: number; y: number } | null>(null);
 
   // Selection & hover & drag-editing for existing drawings & interactive order pills
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -533,9 +554,25 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     return out;
   }, [indicators.maList, hoverMaValues, computedMaMap]);
 
+  const rafOverlayRef = useRef<number | null>(null);
   const refreshOverlay = useCallback(() => {
-    setOverlayTick((v) => (v + 1) % 1000000);
+    if (rafOverlayRef.current !== null) return;
+    rafOverlayRef.current = window.requestAnimationFrame(() => {
+      rafOverlayRef.current = null;
+      setOverlayTick((v) => (v + 1) % 1000000);
+    });
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (rafOverlayRef.current !== null) {
+        window.cancelAnimationFrame(rafOverlayRef.current);
+        rafOverlayRef.current = null;
+      }
+    };
+  }, []);
+
+  const minPriceTick = Math.pow(10, -assetSpec.priceDecimals);
 
   // Convert local (x, y) pixel in chart container to { time, price, logical }
   const pixelToChartPoint = useCallback(
@@ -557,23 +594,132 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     [timeframe, currentClock, symbol]
   );
 
-  // Keyboard Delete / Backspace removes currently selected support line or trendline
+  // Resolve chart point with optional Shift 0°/45°/90° angle lock and OHLC Magnet Snap
+  const resolveInteractivePoint = useCallback(
+    (
+      x: number,
+      y: number,
+      opts?: {
+        allowMagnet?: boolean;
+        shiftKey?: boolean;
+        angleAnchor?: DrawingPoint | null;
+      }
+    ): {
+      time: number;
+      price: number;
+      logical: number;
+      snapped: MagnetSnapResult | null;
+      displayCoord: { x: number; y: number };
+      angleDeg: 0 | 45 | 90 | null;
+    } | null => {
+      const chart = chartRef.current;
+      const candleSeries = candleSeriesRef.current;
+      if (!chart || !candleSeries) return null;
+
+      if (opts?.shiftKey && opts.angleAnchor) {
+        const anchorLogical = timeToLogicalIndex(
+          candlesRef.current,
+          timeframe,
+          opts.angleAnchor.time
+        );
+        const ax =
+          anchorLogical !== null
+            ? chart.timeScale().logicalToCoordinate(anchorLogical as Logical)
+            : null;
+        const ay = candleSeries.priceToCoordinate(opts.angleAnchor.price);
+        if (ax !== null && ay !== null) {
+          const locked = constrainAngle45({ x: Number(ax), y: Number(ay) }, { x, y });
+          const pt = pixelToChartPoint(locked.x, locked.y);
+          if (pt) {
+            const lockedPrice =
+              locked.angleDeg === 0
+                ? roundAssetPrice(opts.angleAnchor.price, symbol)
+                : pt.price;
+            const lockedY = locked.angleDeg === 0 ? Number(ay) : locked.y;
+            return {
+              time: pt.time,
+              price: lockedPrice,
+              logical: pt.logical,
+              snapped: null,
+              displayCoord: { x: locked.x, y: lockedY },
+              angleDeg: locked.angleDeg,
+            };
+          }
+        }
+      }
+
+      const rawPt = pixelToChartPoint(x, y);
+      if (!rawPt) return null;
+
+      if (opts?.allowMagnet !== false && magnetMode !== 'OFF') {
+        const barIndex = Math.round(rawPt.logical);
+        const barX = chart.timeScale().logicalToCoordinate(barIndex as Logical);
+        const snap = snapPriceToCandleOHLC({
+          candles: candlesRef.current,
+          barIndex,
+          rawY: y,
+          barX: barX !== null ? Number(barX) : x,
+          mode: magnetMode,
+          priceToY: (p) => candleSeries.priceToCoordinate(p),
+        });
+        if (snap) {
+          return {
+            time: snap.candleTime,
+            price: roundAssetPrice(snap.price, symbol),
+            logical: barIndex,
+            snapped: snap,
+            displayCoord: { x: snap.x, y: snap.y },
+            angleDeg: null,
+          };
+        }
+      }
+
+      return {
+        ...rawPt,
+        snapped: null,
+        displayCoord: { x, y },
+        angleDeg: null,
+      };
+    },
+    [magnetMode, pixelToChartPoint, symbol, timeframe]
+  );
+
+  // Keyboard Delete / Backspace removes selected drawing; Escape also clears Measure Ruler
   useEffect(() => {
-    if (!selectedId) return;
+    if (!selectedId && !measureState) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (selectedId && (e.key === 'Delete' || e.key === 'Backspace')) {
         e.preventDefault();
         onRemoveDrawing(selectedId);
         setSelectedId(null);
       } else if (e.key === 'Escape') {
         setSelectedId(null);
+        setMeasureState(null);
+        measurePressPixelRef.current = null;
+        setMagnetSnap(null);
+        setDraftAngleDeg(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedId, onRemoveDrawing]);
+  }, [selectedId, measureState, onRemoveDrawing]);
+
+  // Clear magnet preview indicator when magnet is off or idle in cursor mode
+  useEffect(() => {
+    if (magnetMode === 'OFF' || (activeTool === 'CURSOR' && !dragEdit && !measureState?.active)) {
+      setMagnetSnap(null);
+    }
+  }, [magnetMode, activeTool, dragEdit, measureState?.active]);
+
+  // Clear frozen Measure Ruler when switching to another drawing tool
+  useEffect(() => {
+    if (activeTool !== 'CURSOR' && activeTool !== 'RULER') {
+      setMeasureState(null);
+      measurePressPixelRef.current = null;
+    }
+  }, [activeTool]);
 
   // Global window drag handler while dragging an existing support line or trendline endpoint/body
   useEffect(() => {
@@ -585,8 +731,25 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       const rect = el.getBoundingClientRect();
       const x = Math.max(0, Math.min(rect.width - 50, e.clientX - rect.left));
       const y = Math.max(4, Math.min(rect.height - 24, e.clientY - rect.top));
-      const pt = pixelToChartPoint(x, y);
+
+      const supportsMagnet =
+        dragEdit.kind === 'HLINE' ||
+        dragEdit.kind === 'TREND_PT' ||
+        dragEdit.kind === 'RR_TP' ||
+        dragEdit.kind === 'RR_SL' ||
+        dragEdit.kind === 'RR_ENTRY';
+      const shiftAnchor =
+        dragEdit.kind === 'TREND_PT' && dragEdit.drawing.type === 'trendline'
+          ? dragEdit.drawing.points[dragEdit.pointIndex === 0 ? 1 : 0] ?? null
+          : null;
+
+      const pt = resolveInteractivePoint(x, y, {
+        allowMagnet: supportsMagnet,
+        shiftKey: e.shiftKey && shiftAnchor !== null,
+        angleAnchor: shiftAnchor,
+      });
       if (!pt) return;
+      setMagnetSnap(pt.snapped);
 
       if (dragEdit.kind === 'HLINE') {
         onUpdateDrawing({
@@ -607,11 +770,11 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         const tfSec = TIMEFRAME_SECONDS[timeframe];
         const p0: DrawingPoint = {
           time: dragEdit.origPoints[0].time + deltaLogical * tfSec,
-          price: Math.max(1, Number((dragEdit.origPoints[0].price + deltaPrice).toFixed(1))),
+          price: roundAssetPrice(Math.max(minPriceTick, dragEdit.origPoints[0].price + deltaPrice), symbol),
         };
         const p1: DrawingPoint = {
           time: dragEdit.origPoints[1].time + deltaLogical * tfSec,
-          price: Math.max(1, Number((dragEdit.origPoints[1].price + deltaPrice).toFixed(1))),
+          price: roundAssetPrice(Math.max(minPriceTick, dragEdit.origPoints[1].price + deltaPrice), symbol),
         };
         onUpdateDrawing({
           ...dragEdit.drawing,
@@ -621,8 +784,8 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         const isLong = dragEdit.drawing.type === 'rr_long';
         const entryP = dragEdit.drawing.points[0].price;
         const clamped = isLong
-          ? Math.max(Number((entryP + 0.5).toFixed(1)), pt.price)
-          : Math.min(Number(Math.max(1, entryP - 0.5).toFixed(1)), pt.price);
+          ? roundAssetPrice(Math.max(entryP + minPriceTick, pt.price), symbol)
+          : roundAssetPrice(Math.min(Math.max(minPriceTick, entryP - minPriceTick), pt.price), symbol);
         onUpdateDrawing({
           ...dragEdit.drawing,
           points: [
@@ -635,8 +798,8 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         const isLong = dragEdit.drawing.type === 'rr_long';
         const entryP = dragEdit.drawing.points[0].price;
         const clamped = isLong
-          ? Math.min(Number(Math.max(1, entryP - 0.5).toFixed(1)), pt.price)
-          : Math.max(Number((entryP + 0.5).toFixed(1)), pt.price);
+          ? roundAssetPrice(Math.min(Math.max(minPriceTick, entryP - minPriceTick), pt.price), symbol)
+          : roundAssetPrice(Math.max(entryP + minPriceTick, pt.price), symbol);
         onUpdateDrawing({
           ...dragEdit.drawing,
           points: [
@@ -646,21 +809,18 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
           ],
         });
       } else if (dragEdit.kind === 'RR_ENTRY' && dragEdit.drawing.points.length >= 3) {
-        const isLong = dragEdit.drawing.type === 'rr_long';
         const tpP = dragEdit.drawing.points[1].price;
         const slP = dragEdit.drawing.points[2].price;
-        const lowBound = Math.min(tpP, slP) + 0.5;
-        const highBound = Math.max(tpP, slP) - 0.5;
+        const lowBound = Math.min(tpP, slP) + minPriceTick;
+        const highBound = Math.max(tpP, slP) - minPriceTick;
         const clamped =
           highBound > lowBound
             ? Math.max(lowBound, Math.min(highBound, pt.price))
-            : isLong
-              ? Math.max(1, pt.price)
-              : Math.max(1, pt.price);
+            : Math.max(minPriceTick, pt.price);
         onUpdateDrawing({
           ...dragEdit.drawing,
           points: [
-            { ...dragEdit.drawing.points[0], price: Number(clamped.toFixed(1)) },
+            { ...dragEdit.drawing.points[0], price: roundAssetPrice(clamped, symbol) },
             dragEdit.drawing.points[1],
             dragEdit.drawing.points[2],
           ],
@@ -683,7 +843,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         const tfSec = TIMEFRAME_SECONDS[timeframe];
         const shiftPt = (p: DrawingPoint): DrawingPoint => ({
           time: p.time + deltaLogical * tfSec,
-          price: Math.max(1, Number((p.price + deltaPrice).toFixed(1))),
+          price: roundAssetPrice(Math.max(minPriceTick, p.price + deltaPrice), symbol),
         });
         onUpdateDrawing({
           ...dragEdit.drawing,
@@ -702,7 +862,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
           points: [
             {
               time: dragEdit.origPoint.time + deltaLogical * tfSec,
-              price: roundAssetPrice(Math.max(0.01, dragEdit.origPoint.price + deltaPrice), symbol),
+              price: roundAssetPrice(Math.max(minPriceTick, dragEdit.origPoint.price + deltaPrice), symbol),
             },
           ],
         });
@@ -711,6 +871,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
 
     const onWinUp = () => {
       setDragEdit(null);
+      setMagnetSnap(null);
     };
 
     window.addEventListener('mousemove', onWinMove);
@@ -719,7 +880,49 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       window.removeEventListener('mousemove', onWinMove);
       window.removeEventListener('mouseup', onWinUp);
     };
-  }, [dragEdit, onUpdateDrawing, pixelToChartPoint, timeframe, symbol]);
+  }, [dragEdit, onUpdateDrawing, resolveInteractivePoint, timeframe, symbol, minPriceTick]);
+
+  // Global window drag handler while actively measuring with Measure Ruler (Shift+Drag or Ruler tool)
+  useEffect(() => {
+    if (!measureState?.active) return;
+
+    const onWinMove = (e: MouseEvent) => {
+      const el = containerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const x = Math.max(0, Math.min(rect.width - 72, e.clientX - rect.left));
+      const y = Math.max(4, Math.min(rect.height - 26, e.clientY - rect.top));
+      const pt = resolveInteractivePoint(x, y, { allowMagnet: true });
+      if (!pt) return;
+      setMagnetSnap(pt.snapped);
+      setMeasureState((prev) =>
+        prev && prev.active ? { ...prev, end: { time: pt.time, price: pt.price } } : prev
+      );
+    };
+
+    const onWinUp = (e: MouseEvent) => {
+      const pressPx = measurePressPixelRef.current;
+      measurePressPixelRef.current = null;
+      if (!pressPx || !containerRef.current) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (Math.hypot(x - pressPx.x, y - pressPx.y) >= 8) {
+        setMeasureState((prev) => (prev ? { ...prev, active: false } : null));
+        setMagnetSnap(null);
+        if (activeTool === 'RULER') {
+          onResetTool();
+        }
+      }
+    };
+
+    window.addEventListener('mousemove', onWinMove);
+    window.addEventListener('mouseup', onWinUp);
+    return () => {
+      window.removeEventListener('mousemove', onWinMove);
+      window.removeEventListener('mouseup', onWinUp);
+    };
+  }, [measureState?.active, resolveInteractivePoint, activeTool, onResetTool]);
 
   // Global window drag handler while dragging an on-chart TP / SL / Limit Order pill vertically
   useEffect(() => {
@@ -854,6 +1057,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
 
     chart.subscribeClick(() => {
       setSelectedId(null);
+      setMeasureState((prev) => (prev && !prev.active ? null : prev));
     });
 
     chart.subscribeCrosshairMove((param) => {
@@ -1518,6 +1722,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   useEffect(() => {
     if (!isTwoPointTool) {
       setDraftPoint(null);
+      setDraftAngleDeg(null);
       draftPressPixelRef.current = null;
     }
   }, [isTwoPointTool]);
@@ -1549,6 +1754,8 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         });
       }
       setDraftPoint(null);
+      setDraftAngleDeg(null);
+      setMagnetSnap(null);
       draftPressPixelRef.current = null;
       setSelectedId(id);
       onResetTool();
@@ -1556,17 +1763,93 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     [activeTool, onAddDrawing, onResetTool]
   );
 
-  // Creation handlers: supports BOTH click-move-click AND press-drag-release!
-  const handleStageMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (activeTool === 'CURSOR') return;
+  // Capture Shift + Left Click anywhere on plot area in CURSOR mode to start Measure Ruler
+  const handleCanvasStageMouseDownCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (
+      activeTool !== 'CURSOR' ||
+      !e.shiftKey ||
+      e.button !== 0 ||
+      dragEdit ||
+      pillDrag ||
+      measureState?.active
+    ) {
+      return;
+    }
+    const targetEl = e.target as HTMLElement | null;
+    if (
+      targetEl?.closest(
+        '.chart-order-pill, .note-editor-popover, .svg-floating-toolbar, .chart-floating-legend, .drawing-hint-pill'
+      )
+    ) {
+      return;
+    }
     const el = containerRef.current;
     if (!el) return;
-
     const rect = el.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    const pt = pixelToChartPoint(x, y);
+    if (x < 0 || x > chartAreaWidth || y < 0 || y > chartAreaHeight) return;
+    const pt = resolveInteractivePoint(x, y, { allowMagnet: true });
     if (!pt) return;
+
+    e.stopPropagation();
+    e.preventDefault();
+    setSelectedId(null);
+    setMagnetSnap(pt.snapped);
+    setMeasureState({
+      start: { time: pt.time, price: pt.price },
+      end: { time: pt.time, price: pt.price },
+      active: true,
+    });
+    measurePressPixelRef.current = { x: pt.displayCoord.x, y: pt.displayCoord.y };
+  };
+
+  // Creation handlers: supports BOTH click-move-click AND press-drag-release!
+  const handleStageMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    // Click-move-click finish for Measure Ruler (both RULER tool & Shift+Click mode)
+    if (measureState?.active) {
+      const pt = resolveInteractivePoint(x, y, { allowMagnet: true });
+      if (pt) {
+        setMeasureState((prev) =>
+          prev ? { ...prev, end: { time: pt.time, price: pt.price }, active: false } : null
+        );
+      } else {
+        setMeasureState((prev) => (prev ? { ...prev, active: false } : null));
+      }
+      measurePressPixelRef.current = null;
+      setMagnetSnap(null);
+      if (activeTool === 'RULER') {
+        onResetTool();
+      }
+      return;
+    }
+
+    if (activeTool === 'CURSOR') return;
+
+    const pt = resolveInteractivePoint(x, y, {
+      allowMagnet: true,
+      shiftKey: e.shiftKey && activeTool === 'TRENDLINE' && draftPoint !== null,
+      angleAnchor: activeTool === 'TRENDLINE' ? draftPoint : null,
+    });
+    if (!pt) return;
+
+    if (activeTool === 'RULER') {
+      setSelectedId(null);
+      setMagnetSnap(pt.snapped);
+      setMeasureState({
+        start: { time: pt.time, price: pt.price },
+        end: { time: pt.time, price: pt.price },
+        active: true,
+      });
+      measurePressPixelRef.current = { x: pt.displayCoord.x, y: pt.displayCoord.y };
+      return;
+    }
 
     if (activeTool === 'HLINE' || activeTool === 'ALERT_LINE') {
       const id = `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -1579,6 +1862,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         alertTriggered: false,
       });
       setSelectedId(id);
+      setMagnetSnap(null);
       onResetTool();
       return;
     }
@@ -1594,6 +1878,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         label: defaultLabel,
       });
       setSelectedId(id);
+      setMagnetSnap(null);
       setEditingNote({ id, text: '', color: '#f2f4f7' });
       onResetTool();
       return;
@@ -1611,9 +1896,9 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       const isLong = activeTool === 'RR_LONG';
       const tpPrice = isLong
         ? roundAssetPrice(pt.price + rewardDist, symbol)
-        : roundAssetPrice(Math.max(0.01, pt.price - rewardDist), symbol);
+        : roundAssetPrice(Math.max(minPriceTick, pt.price - rewardDist), symbol);
       const slPrice = isLong
-        ? roundAssetPrice(Math.max(0.01, pt.price - riskDist), symbol)
+        ? roundAssetPrice(Math.max(minPriceTick, pt.price - riskDist), symbol)
         : roundAssetPrice(pt.price + riskDist, symbol);
 
       const id = `drw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -1628,6 +1913,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         color: isLong ? '#00d084' : '#f04452',
       });
       setSelectedId(id);
+      setMagnetSnap(null);
       onResetTool();
       return;
     }
@@ -1635,8 +1921,8 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     if (isTwoPointTool) {
       if (!draftPoint) {
         setDraftPoint({ time: pt.time, price: pt.price });
-        setCursorCoord({ x, y });
-        draftPressPixelRef.current = { x, y };
+        setCursorCoord(pt.displayCoord);
+        draftPressPixelRef.current = pt.displayCoord;
       } else {
         finishTwoPointDrawing(draftPoint, { time: pt.time, price: pt.price });
       }
@@ -1644,9 +1930,25 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   };
 
   const handleStageMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (isTwoPointTool && draftPoint && containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
-      setCursorCoord({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    if (!containerRef.current) return;
+    if (activeTool === 'CURSOR' && !measureState?.active) return;
+
+    const rect = containerRef.current.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const pt = resolveInteractivePoint(x, y, {
+      allowMagnet: true,
+      shiftKey: e.shiftKey && activeTool === 'TRENDLINE' && draftPoint !== null,
+      angleAnchor: activeTool === 'TRENDLINE' ? draftPoint : null,
+    });
+    if (!pt) {
+      setMagnetSnap(null);
+      return;
+    }
+    setMagnetSnap(pt.snapped);
+    if (isTwoPointTool && draftPoint) {
+      setCursorCoord(pt.displayCoord);
+      setDraftAngleDeg(pt.angleDeg);
     }
   };
 
@@ -1665,7 +1967,11 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         y - draftPressPixelRef.current.y
       );
       if (dist >= 10) {
-        const pt = pixelToChartPoint(x, y);
+        const pt = resolveInteractivePoint(x, y, {
+          allowMagnet: true,
+          shiftKey: e.shiftKey && activeTool === 'TRENDLINE',
+          angleAnchor: activeTool === 'TRENDLINE' ? draftPoint : null,
+        });
         if (pt) {
           finishTwoPointDrawing(draftPoint, { time: pt.time, price: pt.price });
           return;
@@ -1673,6 +1979,10 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       }
       draftPressPixelRef.current = null;
     }
+  };
+
+  const handleStageMouseLeave = () => {
+    setMagnetSnap(null);
   };
 
   // Project horizontal support/alert lines onto SVG for hover/select/drag/delete right on chart!
@@ -1933,7 +2243,9 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawings, candles, timeframe, stageSize, overlayTick, selectedId, hoveredId]);
 
-  const chartAreaWidth = Math.max(120, stageSize.width - 70);
+  const chartAreaWidth = Math.max(120, stageSize.width - 72);
+  const chartAreaHeight = Math.max(80, stageSize.height - 26);
+  const plotClipId = `chart-plot-clip-${paneId}`;
 
   // Visible candlestick bounding boxes shared by order-pill auto-fade and PnL badge anti-occlusion
   const visibleCandleObstacles = useMemo<CandleObstacle[]>(() => {
@@ -2415,6 +2727,72 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
     return candleSeriesRef.current.coordinateToPrice(cursorCoord.y);
   }, [draftPoint, cursorCoord]);
 
+  // Project Measure Ruler box and readout card
+  const projectedMeasure = useMemo(() => {
+    if (!measureState || !chartRef.current || !candleSeriesRef.current || candles.length === 0) {
+      return null;
+    }
+    const l1 = timeToLogicalIndex(candles, timeframe, measureState.start.time);
+    const l2 = timeToLogicalIndex(candles, timeframe, measureState.end.time);
+    if (l1 === null || l2 === null) return null;
+    const x1Raw = chartRef.current.timeScale().logicalToCoordinate(l1 as Logical);
+    const x2Raw = chartRef.current.timeScale().logicalToCoordinate(l2 as Logical);
+    const y1Raw = candleSeriesRef.current.priceToCoordinate(measureState.start.price);
+    const y2Raw = candleSeriesRef.current.priceToCoordinate(measureState.end.price);
+    if (x1Raw === null || x2Raw === null || y1Raw === null || y2Raw === null) return null;
+
+    const x1 = Number(x1Raw);
+    const x2 = Number(x2Raw);
+    const y1 = Number(y1Raw);
+    const y2 = Number(y2Raw);
+    const left = Math.min(x1, x2);
+    const top = Math.min(y1, y2);
+    const width = Math.abs(x2 - x1);
+    const height = Math.abs(y2 - y1);
+    const priceDelta = measureState.end.price - measureState.start.price;
+    const pctDelta =
+      measureState.start.price > 0 ? (priceDelta / measureState.start.price) * 100 : 0;
+    const barCount = Math.abs(Math.round(l2 - l1));
+    const durationText = formatMeasureDuration(measureState.end.time - measureState.start.time, lang);
+    const isUp = priceDelta >= 0;
+    const sign = isUp ? '+' : '-';
+    const line1 = `${sign}${fmtPrice(Math.abs(priceDelta))} (${sign}${Math.abs(pctDelta).toFixed(2)}%)`;
+    const line2 =
+      lang === 'zh'
+        ? `${barCount} 根 · ${durationText}`
+        : `${barCount} ${barCount === 1 ? 'bar' : 'bars'} · ${durationText}`;
+    const cardW = Math.max(138, Math.round(Math.max(line1.length, line2.length) * 6.8 + 20));
+    const cardH = 38;
+    const cardX = Math.max(8, Math.min(chartAreaWidth - cardW - 8, (x1 + x2) / 2 - cardW / 2));
+    const preferBelow = y2 >= y1;
+    const cardY = preferBelow
+      ? top + height + cardH + 14 <= chartAreaHeight
+        ? top + height + 8
+        : Math.max(8, top - cardH - 8)
+      : top - cardH - 8 >= 8
+        ? top - cardH - 8
+        : Math.min(chartAreaHeight - cardH - 8, top + height + 8);
+
+    return {
+      x1,
+      y1,
+      x2,
+      y2,
+      left,
+      top,
+      width,
+      height,
+      isUp,
+      line1,
+      line2,
+      cardW,
+      cardH,
+      cardX,
+      cardY,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [measureState, candles, timeframe, chartAreaWidth, chartAreaHeight, overlayTick, lang, fmtPrice]);
+
   const visibleTabs = useMemo(() => {
     const set = new Set<Timeframe>(pinnedTimeframes);
     set.add(timeframe);
@@ -2426,7 +2804,11 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       ref={wrapperRef}
       className="chart-pane-wrapper"
       onWheel={refreshOverlay}
-      onMouseMove={refreshOverlay}
+      onMouseMove={(e) => {
+        if (e.buttons !== 0) refreshOverlay();
+      }}
+      onMouseUp={refreshOverlay}
+      onDoubleClick={refreshOverlay}
     >
       {/* Pane Top Strip: Timeframe Selector */}
       <div className="chart-pane-header">
@@ -2444,7 +2826,10 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
       </div>
 
       {/* Chart Canvas + Floating OHLCV / EMA Values Overlay + SVG Interactive Drawings */}
-      <div className="chart-canvas-stage">
+      <div
+        className="chart-canvas-stage"
+        onMouseDownCapture={handleCanvasStageMouseDownCapture}
+      >
         <div className="chart-floating-legend">
           {latestLegend && (
             <div className="ohlc-legend">
@@ -2487,11 +2872,18 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
         <div ref={containerRef} className="lw-chart-container" />
 
         <svg
-          className={`drawing-svg-overlay ${activeTool !== 'CURSOR' ? 'drawing-active' : ''}`}
+          className={`drawing-svg-overlay ${activeTool !== 'CURSOR' || measureState?.active ? 'drawing-active' : ''}`}
           onMouseDown={handleStageMouseDown}
           onMouseMove={handleStageMouseMove}
           onMouseUp={handleStageMouseUp}
+          onMouseLeave={handleStageMouseLeave}
         >
+          <defs>
+            <clipPath id={plotClipId}>
+              <rect x={0} y={0} width={chartAreaWidth} height={chartAreaHeight} />
+            </clipPath>
+          </defs>
+          <g clipPath={`url(#${plotClipId})`}>
           {/* 0. Post-Trade Entry -> Exit Trajectory Lines with Spotlight Isolation */}
           {(() => {
             const hasTrajFocus =
@@ -3529,14 +3921,14 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                                 {
                                   ...d.points[1],
                                   price: nextIsLong
-                                    ? Number((entryPrice + rew).toFixed(1))
-                                    : Number(Math.max(1, entryPrice - rew).toFixed(1)),
+                                    ? roundAssetPrice(entryPrice + rew, symbol)
+                                    : roundAssetPrice(Math.max(minPriceTick, entryPrice - rew), symbol),
                                 },
                                 {
                                   ...d.points[2],
                                   price: nextIsLong
-                                    ? Number(Math.max(1, entryPrice - rsk).toFixed(1))
-                                    : Number((entryPrice + rsk).toFixed(1)),
+                                    ? roundAssetPrice(Math.max(minPriceTick, entryPrice - rsk), symbol)
+                                    : roundAssetPrice(entryPrice + rsk, symbol),
                                 },
                               ],
                             });
@@ -3795,23 +4187,162 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                 fill={activeTool === 'FIB' ? '#f59e0b' : '#38bdf8'}
               />
               {draftCursorPrice !== null && draftCursorPrice > 0 && (
-                <g transform={`translate(${Math.min(chartAreaWidth - 78, cursorCoord.x + 10)}, ${Math.max(18, cursorCoord.y - 10)})`}>
+                <g transform={`translate(${Math.min(chartAreaWidth - 108, cursorCoord.x + 10)}, ${Math.max(18, cursorCoord.y - 10)})`}>
                   <rect
                     x={0}
                     y={-12}
-                    width={72}
+                    width={draftAngleDeg !== null ? 102 : 72}
                     height={18}
                     rx={4}
                     fill="#1e2329"
                     stroke={activeTool === 'FIB' ? '#f59e0b' : '#38bdf8'}
                   />
-                  <text x={36} y={1} textAnchor="middle" fill="#eaecef" fontSize={10.5}>
+                  <text
+                    x={draftAngleDeg !== null ? 51 : 36}
+                    y={1}
+                    textAnchor="middle"
+                    fill="#eaecef"
+                    fontSize={10.5}
+                    fontFamily="'JetBrains Mono', monospace"
+                  >
                     {fmtPrice(draftCursorPrice)}
+                    {draftAngleDeg !== null ? ` · ${draftAngleDeg}°` : ''}
                   </text>
                 </g>
               )}
             </g>
           )}
+
+          {/* 3.5 Temporary Measure Ruler (Shift + Click/Drag or Ruler Tool) */}
+          {projectedMeasure && (
+            <g style={{ pointerEvents: 'none' }}>
+              <rect
+                x={projectedMeasure.left}
+                y={projectedMeasure.top}
+                width={Math.max(2, projectedMeasure.width)}
+                height={Math.max(2, projectedMeasure.height)}
+                fill={projectedMeasure.isUp ? 'rgba(0, 208, 132, 0.14)' : 'rgba(240, 68, 82, 0.14)'}
+                stroke={projectedMeasure.isUp ? '#00d084' : '#f04452'}
+                strokeWidth={1.2}
+              />
+              {/* Horizontal & vertical axis guides across center of measured box */}
+              <line
+                x1={projectedMeasure.x1}
+                y1={(projectedMeasure.y1 + projectedMeasure.y2) / 2}
+                x2={projectedMeasure.x2}
+                y2={(projectedMeasure.y1 + projectedMeasure.y2) / 2}
+                stroke={projectedMeasure.isUp ? '#00d084' : '#f04452'}
+                strokeWidth={1}
+                strokeDasharray="3 3"
+                strokeOpacity={0.75}
+              />
+              <line
+                x1={(projectedMeasure.x1 + projectedMeasure.x2) / 2}
+                y1={projectedMeasure.y1}
+                x2={(projectedMeasure.x1 + projectedMeasure.x2) / 2}
+                y2={projectedMeasure.y2}
+                stroke={projectedMeasure.isUp ? '#00d084' : '#f04452'}
+                strokeWidth={1}
+                strokeDasharray="3 3"
+                strokeOpacity={0.75}
+              />
+              <circle
+                cx={projectedMeasure.x1}
+                cy={projectedMeasure.y1}
+                r={3.5}
+                fill="#090a0c"
+                stroke={projectedMeasure.isUp ? '#00d084' : '#f04452'}
+                strokeWidth={1.8}
+              />
+              <circle
+                cx={projectedMeasure.x2}
+                cy={projectedMeasure.y2}
+                r={3.5}
+                fill={projectedMeasure.isUp ? '#00d084' : '#f04452'}
+              />
+              <g transform={`translate(${projectedMeasure.cardX}, ${projectedMeasure.cardY})`}>
+                <rect
+                  x={0}
+                  y={0}
+                  width={projectedMeasure.cardW}
+                  height={projectedMeasure.cardH}
+                  rx={4}
+                  fill="rgba(13, 16, 21, 0.94)"
+                  stroke={projectedMeasure.isUp ? '#00d084' : '#f04452'}
+                  strokeWidth={1}
+                />
+                <text
+                  x={projectedMeasure.cardW / 2}
+                  y={15}
+                  textAnchor="middle"
+                  fill={projectedMeasure.isUp ? '#00d084' : '#f04452'}
+                  fontSize={11}
+                  fontWeight={700}
+                  fontFamily="'JetBrains Mono', monospace"
+                >
+                  {projectedMeasure.line1}
+                </text>
+                <text
+                  x={projectedMeasure.cardW / 2}
+                  y={30}
+                  textAnchor="middle"
+                  fill="#a6b0bf"
+                  fontSize={10}
+                  fontFamily="'JetBrains Mono', monospace"
+                >
+                  {projectedMeasure.line2}
+                </text>
+              </g>
+            </g>
+          )}
+
+          {/* 3.8 Live OHLC Magnet Snap Target Indicator */}
+          {magnetSnap && (
+            <g style={{ pointerEvents: 'none' }}>
+              <circle
+                cx={magnetSnap.x}
+                cy={magnetSnap.y}
+                r={9}
+                fill="rgba(56, 189, 248, 0.14)"
+                stroke="#38bdf8"
+                strokeWidth={1.2}
+              />
+              <circle
+                cx={magnetSnap.x}
+                cy={magnetSnap.y}
+                r={3}
+                fill="#38bdf8"
+                stroke="#090a0c"
+                strokeWidth={1.2}
+              />
+              <g
+                transform={`translate(${Math.min(chartAreaWidth - 22, magnetSnap.x + 11)}, ${Math.max(14, magnetSnap.y - 12)})`}
+              >
+                <rect
+                  x={0}
+                  y={-9}
+                  width={16}
+                  height={14}
+                  rx={3}
+                  fill="#0e141c"
+                  stroke="#38bdf8"
+                  strokeWidth={0.9}
+                />
+                <text
+                  x={8}
+                  y={1.5}
+                  textAnchor="middle"
+                  fill="#7dd3fc"
+                  fontSize={9}
+                  fontWeight={700}
+                  fontFamily="'JetBrains Mono', monospace"
+                >
+                  {magnetSnap.ohlc}
+                </text>
+              </g>
+            </g>
+          )}
+          </g>
         </svg>
 
         {/* Inline Obsidian Review Note Editor Modal */}
@@ -4016,12 +4547,12 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
             {activeTool === 'TRENDLINE' &&
               (draftPoint
                 ? tr(
-                    '移动鼠标寻找第 2 个锚点并点击确认（画完后可随时拖动任意端点）',
-                    'Move to second anchor point and click to confirm (drag endpoints anytime)'
+                    '移动鼠标寻找第 2 个锚点并点击确认（按住 Shift 锁水平/45°，按住 ⌘/Ctrl 临时磁铁吸附）',
+                    'Click second anchor to confirm (hold Shift for 0°/45° lock, ⌘/Ctrl for Magnet snap)'
                   )
                 : tr(
-                    '点第 1 个点后拉动找第 2 个点（支持「点一下→拉动→再点」或「按住直接拖拽」）',
-                    'Click first point and move to second point (click-move-click or press-drag)'
+                    '点击或拖拽绘制趋势线（按住 Shift 锁水平/45°，按住 ⌘/Ctrl 临时磁铁吸附）',
+                    'Click or drag to draw Trendline (hold Shift for 0°/45° lock, ⌘/Ctrl for Magnet snap)'
                   ))}
             {activeTool === 'RR_LONG' &&
               tr(
@@ -4057,6 +4588,11 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
               tr(
                 '点击 K 线任意位置添加「复盘文字标注」（支持拖动位置与双击编辑）',
                 'Click anywhere on the chart to pin a Review Text Note (drag to move, double-click to edit)'
+              )}
+            {activeTool === 'RULER' &&
+              tr(
+                '点击或拖拽任意两根 K 线量取涨跌幅、点数与时长（平时按住 Shift+点击拖动也可随时测距）',
+                'Click or drag between two points to measure %, price diff & duration (or hold Shift + drag anytime)'
               )}
             <button onClick={onResetTool}>{tr('取消 (Esc)', 'Cancel (Esc)')}</button>
           </div>

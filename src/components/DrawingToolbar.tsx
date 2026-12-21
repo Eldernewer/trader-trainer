@@ -5,14 +5,17 @@ import {
   ArrowUpRight,
   Bell,
   GitCommitHorizontal,
+  Magnet,
   MessageSquarePlus,
   Minus,
   MousePointer,
+  Ruler,
   Square,
   Trash2,
   TrendingUp,
 } from 'lucide-react';
 import { DrawingToolMode, TradeTrajectoryMode } from './ChartPane';
+import { MagnetMode } from '../utils/chartInteraction';
 import { useI18n } from '../i18n/I18nContext';
 
 interface DrawingToolbarProps {
@@ -20,6 +23,9 @@ interface DrawingToolbarProps {
   onSelectTool: (tool: DrawingToolMode) => void;
   drawingCount: number;
   onClearAll: () => void;
+  magnetMode: MagnetMode;
+  effectiveMagnetMode: MagnetMode;
+  onCycleMagnetMode: () => void;
   trajectoryMode: TradeTrajectoryMode;
   onToggleTrajectories: () => void;
   trajectoryCount: number;
@@ -38,6 +44,9 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
   onSelectTool,
   drawingCount,
   onClearAll,
+  magnetMode,
+  effectiveMagnetMode,
+  onCycleMagnetMode,
   trajectoryMode,
   onToggleTrajectories,
   trajectoryCount,
@@ -203,7 +212,60 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
         <MessageSquarePlus size={15} />
       </button>
 
+      <button
+        type="button"
+        className={`rail-tool-btn ${activeTool === 'RULER' ? 'active' : ''}`}
+        onClick={() => toggle('RULER')}
+        {...bindTip(
+          tr('测距尺 (Shift + 点击拖动)', 'Measure Ruler (Shift + Drag)'),
+          tr(
+            '量取涨跌幅、点数与 K 线时长（指针模式下按住 Shift 点击拖动也可随时测距）',
+            'Measure price change, % & bar duration (or hold Shift + click/drag anytime)'
+          )
+        )}
+      >
+        <Ruler size={15} />
+      </button>
+
       <span className="rail-divider" />
+
+      <button
+        type="button"
+        className={`rail-tool-btn ${
+          effectiveMagnetMode === 'STRONG'
+            ? 'active-magnet-strong'
+            : effectiveMagnetMode === 'WEAK'
+              ? 'active-magnet-weak'
+              : ''
+        }`}
+        onClick={onCycleMagnetMode}
+        {...bindTip(
+          magnetMode === 'OFF'
+            ? tr('磁铁吸附 · 关闭', 'Magnet Mode · Off')
+            : magnetMode === 'WEAK'
+              ? tr('弱磁铁 · 15px 吸附', 'Weak Magnet · 15px Snap')
+              : tr('强磁铁 · 强制吸附', 'Strong Magnet · Always Snap'),
+          magnetMode === 'OFF'
+            ? tr(
+                '画线靠近 K 线高低点自动吸附（点击切弱磁铁，或随时按住 ⌘/Ctrl 临时吸附）',
+                'Snap drawings to candle OHLC (click for Weak, or hold ⌘/Ctrl to snap temporarily)'
+              )
+            : magnetMode === 'WEAK'
+              ? tr(
+                  '靠近 K 线 O/H/L/C 自动吸齐，远离保持自由（点击切强磁铁，按住 ⌘/Ctrl 临时关闭）',
+                  'Snaps within 15px of candle OHLC (click for Strong, hold ⌘/Ctrl to bypass)'
+                )
+              : tr(
+                  '始终吸附到当前 K 线最近的 O/H/L/C（点击关闭，按住 ⌘/Ctrl 临时关闭）',
+                  'Always snaps to nearest candle OHLC (click to turn off, hold ⌘/Ctrl to bypass)'
+                )
+        )}
+      >
+        <Magnet size={15} />
+        {effectiveMagnetMode !== 'OFF' && (
+          <span className="rail-badge">{effectiveMagnetMode === 'STRONG' ? 'S' : 'W'}</span>
+        )}
+      </button>
 
       <button
         type="button"

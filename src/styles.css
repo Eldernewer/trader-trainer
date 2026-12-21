@@ -6955,6 +6955,18 @@ input {
   border-style: dashed;
 }
 
+.rail-tool-btn.active-magnet-weak {
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.48);
+}
+
+.rail-tool-btn.active-magnet-strong {
+  background: rgba(245, 158, 11, 0.2);
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.65);
+}
+
 /* Non-occluding Hover Tooltip for On-Candle Trade Executions */
 .chart-trade-hover-tooltip {
   position: absolute;

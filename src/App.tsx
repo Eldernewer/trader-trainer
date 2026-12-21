@@ -38,6 +38,7 @@ import { SettlementModal } from './components/SettlementModal';
 import { MarketDataset, loadMarketDataset } from './data/binanceService';
 import { formatAssetPrice, getAssetSpec, normalizeSymbol } from './data/assets';
 import { buildTradeTrajectories } from './engine/tradeTrajectories';
+import { MagnetMode, resolveEffectiveMagnetMode } from './utils/chartInteraction';
 import { MacroModalViewId } from './components/MacroMonitorWidget';
 import {
   COLOR_SWATCHES,
@@ -105,7 +106,10 @@ export const App: React.FC = () => {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(15);
   const [drawingTool, setDrawingTool] = useState<DrawingToolMode>('CURSOR');
+  const [magnetMode, setMagnetMode] = useState<MagnetMode>('OFF');
+  const [magnetModifierHeld, setMagnetModifierHeld] = useState<boolean>(false);
   const [trajectoryMode, setTrajectoryMode] = useState<TradeTrajectoryMode>('ALL');
+  const effectiveMagnetMode = resolveEffectiveMagnetMode(magnetMode, magnetModifierHeld);
   const [openPopover, setOpenPopover] = useState<'TF' | 'IND' | 'AUTOPAUSE' | null>(null);
   const [prefillOrder, setPrefillOrder] = useState<OrderPrefillRequest | null>(null);
   const [weekendPause, setWeekendPause] = useState<{
@@ -769,6 +773,35 @@ export const App: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeSession, warmupClock, weekendPause, fridayAlarm, showCalendarPrompt, showStartGuide, dontShowGuideAgain, handleStepNextBar]);
+
+  // Hold Cmd (macOS) / Ctrl (Win/Linux) to temporarily invert Magnet Mode
+  useEffect(() => {
+    if (!activeSession) {
+      setMagnetModifierHeld(false);
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Meta' || e.key === 'Control') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        setMagnetModifierHeld(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Meta' || e.key === 'Control') {
+        setMagnetModifierHeld(false);
+      }
+    };
+    const onBlur = () => setMagnetModifierHeld(false);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [activeSession]);
 
   const handleBackToLauncher = async () => {
     setIsPlaying(false);
@@ -1492,6 +1525,11 @@ export const App: React.FC = () => {
               onSelectTool={setDrawingTool}
               drawingCount={activeSession.drawings.length}
               onClearAll={() => setActiveSession({ ...activeSession, drawings: [] })}
+              magnetMode={magnetMode}
+              effectiveMagnetMode={effectiveMagnetMode}
+              onCycleMagnetMode={() =>
+                setMagnetMode((m) => (m === 'OFF' ? 'WEAK' : m === 'WEAK' ? 'STRONG' : 'OFF'))
+              }
               trajectoryMode={trajectoryMode}
               onToggleTrajectories={() =>
                 setTrajectoryMode((m) => (m === 'ALL' ? 'HOVER' : m === 'HOVER' ? 'OFF' : 'ALL'))
@@ -1520,6 +1558,7 @@ export const App: React.FC = () => {
               trades={activeSession.trades}
               drawings={activeSession.drawings}
               activeTool={drawingTool}
+              magnetMode={effectiveMagnetMode}
               onAddDrawing={(d: DrawingItem) =>
                 setActiveSession((prev) =>
                   prev ? { ...prev, drawings: [...prev.drawings, d] } : prev
@@ -1617,6 +1656,7 @@ export const App: React.FC = () => {
                 trades={activeSession.trades}
                 drawings={activeSession.drawings}
                 activeTool={drawingTool}
+                magnetMode={effectiveMagnetMode}
                 onAddDrawing={(d: DrawingItem) =>
                   setActiveSession((prev) =>
                     prev ? { ...prev, drawings: [...prev.drawings, d] } : prev
