@@ -673,26 +673,165 @@ input {
 .speed-selector {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 8px;
   padding-left: 4px;
   color: var(--text-secondary);
 }
 
-.speed-selector button {
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--text-secondary);
-  padding: 3px 7px;
-  border-radius: 4px;
-  font-size: 11.5px;
-  cursor: pointer;
+.speed-readout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 62px;
+  padding: 3px 6px;
+  border-radius: 2px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.speed-selector button.active {
-  background: var(--bg-hover);
-  border-color: #3f4754;
-  color: var(--accent-gold);
-  font-weight: 600;
+.speed-readout svg {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.speed-track-wrap {
+  position: relative;
+  width: 124px;
+  height: 28px;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.speed-track-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: #272e38;
+  pointer-events: none;
+}
+
+.speed-track-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: #f2f4f7;
+}
+
+.speed-track-dot {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #161b22;
+  border: 1.5px solid #485260;
+  transform: translate(-50%, -50%);
+}
+
+.speed-track-dot.passed {
+  background: #f2f4f7;
+  border-color: #f2f4f7;
+}
+
+.speed-range-input {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  width: 100%;
+  height: 15px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.speed-range-input:focus {
+  outline: none;
+}
+
+.speed-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #090a0c;
+  box-shadow: 0 0 0 1px rgba(242, 244, 247, 0.75);
+  cursor: grab;
+  transition: transform 0.1s ease;
+}
+
+.speed-range-input:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.15);
+}
+
+.speed-range-input::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #090a0c;
+  box-shadow: 0 0 0 1px rgba(242, 244, 247, 0.75);
+  cursor: grab;
+}
+
+.speed-stops-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 15px;
+  height: 13px;
+}
+
+.speed-stop-btn {
+  position: absolute;
+  top: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.12s ease;
+}
+
+.speed-stop-btn.align-start {
+  transform: translateX(0);
+}
+
+.speed-stop-btn.align-mid {
+  transform: translateX(-50%);
+}
+
+.speed-stop-btn.align-end {
+  transform: translateX(-100%);
+}
+
+.speed-stop-btn:hover {
+  color: var(--text-primary);
+}
+
+.speed-stop-btn.active {
+  color: #f2f4f7;
+  font-weight: 700;
 }
 
 .chart-tools-bar {
@@ -4088,7 +4227,6 @@ input {
   color: #06140d;
 }
 
-.speed-selector button.active,
 .tf-tab.active,
 .leverage-pills button.active,
 .pct-slider-btns button.active,
@@ -5672,9 +5810,13 @@ input {
     font-size: 11px;
   }
 
-  .speed-selector button {
-    padding: 3px 6px;
+  .speed-track-wrap {
+    width: 96px;
+  }
+  .speed-readout {
+    min-width: 56px;
     font-size: 10.5px;
+    padding: 2px 5px;
   }
 
   .chart-tools-bar {
@@ -6486,8 +6628,11 @@ input {
     font-size: 11px;
     gap: 3px;
   }
-  .speed-selector button {
-    padding: 3px 5px;
+  .speed-track-wrap {
+    width: 106px;
+  }
+  .speed-readout {
+    min-width: 58px;
     font-size: 10.5px;
   }
   .step-btn {

@@ -164,7 +164,7 @@ export interface MacroEvent {
   actual: string;
 }
 
-export type PlaybackSpeed = 1 | 5 | 15 | 60; // minutes per 1 real second: 1m/s, 5m/s, 15m/s, 60m/s (1h/s)
+export type PlaybackSpeed = number; // continuous minutes per 1 real second (1..60, stops at 1m / 5m / 15m / 1h)
 
 export interface AutoPauseConfig {
   onOrderFill: boolean;

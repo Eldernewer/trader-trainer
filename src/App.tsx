@@ -39,6 +39,14 @@ import { MarketDataset, loadMarketDataset } from './data/binanceService';
 import { formatAssetPrice, getAssetSpec, normalizeSymbol } from './data/assets';
 import { buildTradeTrajectories } from './engine/tradeTrajectories';
 import { MagnetMode, resolveEffectiveMagnetMode } from './utils/chartInteraction';
+import {
+  SPEED_SLIDER_MAX,
+  SPEED_STOPS,
+  computePlaybackSchedule,
+  formatPlaybackSpeed,
+  sliderPosToSpeed,
+  speedToSliderPos,
+} from './utils/playbackSpeed';
 import { MacroModalViewId } from './components/MacroMonitorWidget';
 import {
   COLOR_SWATCHES,
@@ -688,7 +696,7 @@ export const App: React.FC = () => {
     }
   }, [dataset, weekendPause, macroEvents, pushToast, tr]);
 
-  // Continuous playback interval driven by selected speed (1m/s, 5m/s, 15m/s, 60m/s)
+  // Continuous playback interval driven by selected speed (1m/s..60m/s, capped at 20Hz)
   useEffect(() => {
     if (
       !isPlaying ||
@@ -701,11 +709,16 @@ export const App: React.FC = () => {
       return;
     }
 
-    const intervalMs = speed === 1 ? 1000 : speed === 5 ? 200 : speed === 15 ? 67 : 50;
-    const barsPerTick = speed === 60 ? 3 : 1;
+    const { intervalMs, barsPerTickFloat } = computePlaybackSchedule(speed);
+    let carry = 0;
 
     const timer = setInterval(() => {
-      advanceMinutes(barsPerTick);
+      carry += barsPerTickFloat;
+      const step = Math.floor(carry + 1e-9);
+      if (step >= 1) {
+        carry -= step;
+        advanceMinutes(step);
+      }
     }, intervalMs);
 
     return () => clearInterval(timer);
@@ -964,17 +977,57 @@ export const App: React.FC = () => {
             <span>{tr('+1 K线', '+1 Bar')}</span>
           </button>
 
-          <div className="speed-selector">
-            <FastForward size={13} />
-            {([1, 5, 15, 60] as PlaybackSpeed[]).map((sp) => (
-              <button
-                key={sp}
-                className={speed === sp ? 'active' : ''}
-                onClick={() => setSpeed(sp)}
-              >
-                {sp === 60 ? '1s=1h' : `1s=${sp}m`}
-              </button>
-            ))}
+          <div
+            className="speed-selector speed-slider-control"
+            title={tr(
+              '拖动连续调节回放速度（1s=1m ~ 1s=1h），点击下方刻度可快速切档',
+              'Drag to adjust playback speed continuously (1s=1m – 1s=1h), or click a stop below'
+            )}
+          >
+            <div className="speed-readout">
+              <FastForward size={12} />
+              <span>{formatPlaybackSpeed(speed)}</span>
+            </div>
+            <div className="speed-track-wrap">
+              <div className="speed-track-rail">
+                <div
+                  className="speed-track-fill"
+                  style={{ width: `${(speedToSliderPos(speed) / SPEED_SLIDER_MAX) * 100}%` }}
+                />
+                {SPEED_STOPS.map((stop, idx) => (
+                  <span
+                    key={stop}
+                    className={`speed-track-dot ${speed >= stop ? 'passed' : ''}`}
+                    style={{ left: `${(idx / (SPEED_STOPS.length - 1)) * 100}%` }}
+                  />
+                ))}
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={SPEED_SLIDER_MAX}
+                step={1}
+                value={speedToSliderPos(speed)}
+                onChange={(e) => setSpeed(sliderPosToSpeed(Number(e.target.value)))}
+                className="speed-range-input"
+                aria-label={tr('回放速度', 'Playback speed')}
+              />
+              <div className="speed-stops-row">
+                {SPEED_STOPS.map((stop, idx) => (
+                  <button
+                    key={stop}
+                    type="button"
+                    className={`speed-stop-btn ${
+                      idx === 0 ? 'align-start' : idx === SPEED_STOPS.length - 1 ? 'align-end' : 'align-mid'
+                    } ${speed === stop ? 'active' : ''}`}
+                    style={{ left: `${(idx / (SPEED_STOPS.length - 1)) * 100}%` }}
+                    onClick={() => setSpeed(stop)}
+                  >
+                    {stop === 60 ? '1h' : `${stop}m`}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="popover-anchor">
