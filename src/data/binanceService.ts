@@ -266,6 +266,7 @@ async function loadDukascopyDataset(
     .sort((a, b) => a.time - b.time);
 
   const preWarm: Record<Timeframe, Candle[]> = {
+    '1m': rawPreMin.slice(-260),
     '5m': rollupCandles(rawPreMin, '5m').slice(-260),
     '15m': rollupCandles(rawPreMin, '15m').slice(-260),
     '1h': rollupCandles(rawHourly, '1h').slice(-260),

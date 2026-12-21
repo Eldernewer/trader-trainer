@@ -1,10 +1,11 @@
-export type Timeframe = '5m' | '15m' | '1h' | '4h' | '1d' | '1w';
+export type Timeframe = '1m' | '5m' | '15m' | '1h' | '4h' | '1d' | '1w';
 
 export type MarketSymbol = 'BTCUSDT' | 'XAUUSD' | 'US100' | 'US500' | 'CN50';
 
-export const ALL_TIMEFRAMES: Timeframe[] = ['5m', '15m', '1h', '4h', '1d', '1w'];
+export const ALL_TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1d', '1w'];
 
 export const TIMEFRAME_LABELS: Record<Timeframe, string> = {
+  '1m': '1分',
   '5m': '5分',
   '15m': '15分',
   '1h': '1小时',
@@ -14,6 +15,7 @@ export const TIMEFRAME_LABELS: Record<Timeframe, string> = {
 };
 
 export const TIMEFRAME_SECONDS: Record<Timeframe, number> = {
+  '1m': 60,
   '5m': 300,
   '15m': 900,
   '1h': 3600,

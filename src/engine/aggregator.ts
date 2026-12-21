@@ -38,6 +38,8 @@ export function lowerBoundTime(candles: Candle[], targetTime: number): number {
  * Higher-timeframe bars overlapping the 1m stream are dynamically aggregated ONLY from completed 1m bars,
  * strictly preventing any lookahead leak on 4h / 1d / 1w charts.
  */
+const MAX_1M_RENDER_BARS = 3000;
+
 export function buildTimeframeSeries(
   tf: Timeframe,
   preWarmBars: Candle[],
@@ -48,7 +50,20 @@ export function buildTimeframeSeries(
   if (minuteBars.length === 0 || endIdx === 0) {
     // Only return pre-warm bars strictly closed before currentClock
     const tfSec = TIMEFRAME_SECONDS[tf];
-    return preWarmBars.filter((b) => b.time + tfSec <= currentClock);
+    const closed = preWarmBars.filter((b) => b.time + tfSec <= currentClock);
+    return tf === '1m' ? closed.slice(-MAX_1M_RENDER_BARS) : closed;
+  }
+
+  // Fast-path for 1m: directly slice completed 1m bars capped to a smooth 3,000-bar rolling window
+  if (tf === '1m') {
+    if (endIdx >= MAX_1M_RENDER_BARS) {
+      return minuteBars.slice(endIdx - MAX_1M_RENDER_BARS, endIdx);
+    }
+    const firstMinuteTime = minuteBars[0].time;
+    const prefixCutoff = lowerBoundTime(preWarmBars, firstMinuteTime);
+    const neededPre = MAX_1M_RENDER_BARS - endIdx;
+    const preStart = Math.max(0, prefixCutoff - neededPre);
+    return preWarmBars.slice(preStart, prefixCutoff).concat(minuteBars.slice(0, endIdx));
   }
 
   const firstMinuteTime = minuteBars[0].time;

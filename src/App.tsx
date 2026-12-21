@@ -98,6 +98,19 @@ interface ToastNotice {
   tone: 'info' | 'warn' | 'success';
 }
 
+function isTextInputElement(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag === 'INPUT') {
+    const type = ((el as HTMLInputElement).type || 'text').toLowerCase();
+    return type !== 'range' && type !== 'button' && type !== 'submit' && type !== 'reset';
+  }
+  return false;
+}
+
 export const App: React.FC = () => {
   const { lang, setLang, tr } = useI18n();
   const [savedSessions, setSavedSessions] = useState<ReplaySession[]>([]);
@@ -745,8 +758,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!activeSession) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (isTextInputElement(e.target)) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -1009,6 +1021,9 @@ export const App: React.FC = () => {
                 step={1}
                 value={speedToSliderPos(speed)}
                 onChange={(e) => setSpeed(sliderPosToSpeed(Number(e.target.value)))}
+                onPointerUp={(e) => e.currentTarget.blur()}
+                onMouseUp={(e) => e.currentTarget.blur()}
+                onTouchEnd={(e) => e.currentTarget.blur()}
                 className="speed-range-input"
                 aria-label={tr('回放速度', 'Playback speed')}
               />
@@ -1021,7 +1036,10 @@ export const App: React.FC = () => {
                       idx === 0 ? 'align-start' : idx === SPEED_STOPS.length - 1 ? 'align-end' : 'align-mid'
                     } ${speed === stop ? 'active' : ''}`}
                     style={{ left: `${(idx / (SPEED_STOPS.length - 1)) * 100}%` }}
-                    onClick={() => setSpeed(stop)}
+                    onClick={(e) => {
+                      setSpeed(stop);
+                      e.currentTarget.blur();
+                    }}
                   >
                     {stop === 60 ? '1h' : `${stop}m`}
                   </button>

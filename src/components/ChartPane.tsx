@@ -24,6 +24,7 @@ import {
   lowerBoundTime,
 } from '../engine/aggregator';
 import {
+  ALL_TIMEFRAMES,
   Candle,
   DrawingItem,
   DrawingPoint,
@@ -2838,7 +2839,7 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
   const visibleTabs = useMemo(() => {
     const set = new Set<Timeframe>(pinnedTimeframes);
     set.add(timeframe);
-    return (['5m', '15m', '1h', '4h', '1d', '1w'] as Timeframe[]).filter((t) => set.has(t));
+    return ALL_TIMEFRAMES.filter((t) => set.has(t));
   }, [pinnedTimeframes, timeframe]);
 
   return (

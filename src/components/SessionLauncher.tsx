@@ -68,7 +68,7 @@ const DURATION_OPTIONS = [
 ];
 
 const DEFAULT_CAPITAL = 10000;
-const DEFAULT_PINNED_TIMEFRAMES: Timeframe[] = ['5m', '15m', '1h', '4h', '1d'];
+const DEFAULT_PINNED_TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
 
 function formatDateYMD(ms: number): string {
   const d = new Date(ms);
