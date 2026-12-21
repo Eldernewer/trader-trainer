@@ -39,7 +39,7 @@ export const ExportStatementButton: React.FC<ExportStatementButtonProps> = ({
   return (
     <button
       type="button"
-      className="share-trigger-btn variant-table"
+      className={`arch-share-btn ${downloaded ? 'arch-export-ok' : ''}`}
       title={resolvedTitle}
       aria-label={resolvedTitle}
       onClick={handleDownload}
