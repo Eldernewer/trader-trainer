@@ -637,22 +637,14 @@ export const SessionLauncher: React.FC<SessionLauncherProps> = ({
               <span>GitHub</span>
             </a>
             <a
-              href="https://t.me/redemptionandy"
-              target="_blank"
-              rel="noopener noreferrer"
-              title={tr('联系作者 Telegram (@redemptionandy)', 'DM Creator on Telegram (@redemptionandy)')}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M21.944 4.21a1.2 1.2 0 0 0-1.26-.21L2.78 11.15a1.2 1.2 0 0 0 .08 2.26l4.46 1.46 1.72 5.41a1.1 1.1 0 0 0 1.84.45l2.58-2.55 4.49 3.31a1.25 1.25 0 0 0 1.97-.74l2.43-15.27a1.2 1.2 0 0 0-.406-1.27ZM9.74 14.37l-.38 3.63-1.15-3.61 9.57-6.37-8.04 6.35Z" />
-              </svg>
-              <span>@redemptionandy</span>
-            </a>
-            <a
               href="https://t.me/+XWix2AWuj2E3YzE1"
               target="_blank"
               rel="noopener noreferrer"
               title={tr('加入 Telegram 交易员交流群', 'Join Telegram Community Group')}
             >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M21.944 4.21a1.2 1.2 0 0 0-1.26-.21L2.78 11.15a1.2 1.2 0 0 0 .08 2.26l4.46 1.46 1.72 5.41a1.1 1.1 0 0 0 1.84.45l2.58-2.55 4.49 3.31a1.25 1.25 0 0 0 1.97-.74l2.43-15.27a1.2 1.2 0 0 0-.406-1.27ZM9.74 14.37l-.38 3.63-1.15-3.61 9.57-6.37-8.04 6.35Z" />
+              </svg>
               <span>{tr('Telegram 交流群 →', 'TG Group →')}</span>
             </a>
           </div>
