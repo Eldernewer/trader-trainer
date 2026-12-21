@@ -46,6 +46,7 @@ import {
   CandleObstacle,
   PlacedTrajectoryBadge,
   ScreenRect,
+  clipSegmentToRect,
   layoutTrajectoryBadges,
   rectOverlapsCandles,
 } from '../utils/trajectoryBadgeLayout';
@@ -2944,6 +2945,18 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                 return aFocus === bFocus ? 0 : aFocus ? 1 : -1;
               })
               .map(({ traj, exitBucket, x1, y1, x2, y2, badgeText, badgeW, badgeH, layout }) => {
+                const clipped = clipSegmentToRect(
+                  x1,
+                  y1,
+                  x2,
+                  y2,
+                  0,
+                  chartAreaWidth,
+                  0,
+                  chartAreaHeight
+                );
+                if (!clipped) return null;
+
                 const isWin = traj.netPnl >= 0;
                 const color = isWin ? '#00d084' : '#f04452';
                 const isHovered = hoveredTrajId === traj.id;
@@ -2952,6 +2965,20 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                 const isDimmed = hasTrajFocus && !isFocused;
                 const showBadge =
                   layout.visible && (effectiveTrajectoryMode === 'ALL' || isFocused);
+                const entryOffVertical = clipped.clippedStart && (y1 < 0 || y1 > chartAreaHeight);
+                const entryEdgeLabel = entryOffVertical
+                  ? `${y1 < 0 ? '↑' : '↓'} ${
+                      traj.side === 'LONG' ? tr('开多', 'Long') : tr('开空', 'Short')
+                    } @${fmtPrice(traj.entryPrice)}`
+                  : null;
+                const entryEdgeW = entryEdgeLabel
+                  ? Math.max(82, Math.round(entryEdgeLabel.length * 6.4 + 14))
+                  : 0;
+                const entryEdgeX = Math.max(
+                  6,
+                  Math.min(chartAreaWidth - entryEdgeW - 6, clipped.x1 - entryEdgeW / 2)
+                );
+                const entryEdgeY = y1 < 0 ? 6 : Math.max(6, chartAreaHeight - 23);
 
                 return (
                   <g
@@ -2963,63 +2990,103 @@ export const ChartPane: React.FC<ChartPaneProps> = ({
                     onMouseLeave={() => setHoveredTrajId((prev) => (prev === traj.id ? null : prev))}
                   >
                     <line
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
+                      x1={clipped.x1}
+                      y1={clipped.y1}
+                      x2={clipped.x2}
+                      y2={clipped.y2}
                       stroke="transparent"
                       strokeWidth={12}
                       style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
                     />
                     <line
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
+                      x1={clipped.x1}
+                      y1={clipped.y1}
+                      x2={clipped.x2}
+                      y2={clipped.y2}
                       stroke={color}
-                      strokeWidth={isFocused ? 2.4 : 1.05}
-                      strokeOpacity={isFocused ? 0.98 : 0.28}
-                      strokeDasharray={isFocused ? undefined : '4 4'}
+                      strokeWidth={isFocused ? 2.2 : 1.05}
+                      strokeOpacity={
+                        isFocused ? 0.95 : entryOffVertical ? 0.18 : 0.28
+                      }
+                      strokeDasharray={isFocused && !entryOffVertical ? undefined : '4 4'}
                       style={
                         isFocused
                           ? { filter: `drop-shadow(0 0 4px ${color})` }
                           : undefined
                       }
                     />
-                    {/* Spotlight rings on entry & exit dots when hovered */}
+                    {/* Spotlight rings on visible entry & exit dots when hovered */}
                     {isFocused && (
                       <>
-                        <circle
-                          cx={x1}
-                          cy={y1}
-                          r={8}
-                          fill="none"
-                          stroke={color}
-                          strokeOpacity={0.42}
-                          strokeWidth={1.4}
-                        />
-                        <circle
-                          cx={x2}
-                          cy={y2}
-                          r={8}
-                          fill="none"
-                          stroke={color}
-                          strokeOpacity={0.48}
-                          strokeWidth={1.4}
-                        />
+                        {!clipped.clippedStart && (
+                          <circle
+                            cx={x1}
+                            cy={y1}
+                            r={8}
+                            fill="none"
+                            stroke={color}
+                            strokeOpacity={0.42}
+                            strokeWidth={1.4}
+                          />
+                        )}
+                        {!clipped.clippedEnd && (
+                          <circle
+                            cx={x2}
+                            cy={y2}
+                            r={8}
+                            fill="none"
+                            stroke={color}
+                            strokeOpacity={0.48}
+                            strokeWidth={1.4}
+                          />
+                        )}
                       </>
                     )}
-                    {/* Entry hollow dot */}
-                    <circle
-                      cx={x1}
-                      cy={y1}
-                      r={isFocused ? 4.4 : 2.6}
-                      fill="#090a0c"
-                      stroke={color}
-                      strokeWidth={isFocused ? 2 : 1.4}
-                    />
-                    {/* Exit filled dot */}
-                    <circle cx={x2} cy={y2} r={isFocused ? 5 : 2.8} fill={color} />
+                    {/* Entry hollow dot (only when inside plot area) */}
+                    {!clipped.clippedStart && (
+                      <circle
+                        cx={x1}
+                        cy={y1}
+                        r={isFocused ? 4.4 : 2.6}
+                        fill="#090a0c"
+                        stroke={color}
+                        strokeWidth={isFocused ? 2 : 1.4}
+                      />
+                    )}
+                    {/* Exit filled dot (only when inside plot area) */}
+                    {!clipped.clippedEnd && (
+                      <circle cx={x2} cy={y2} r={isFocused ? 5 : 2.8} fill={color} />
+                    )}
+                    {/* Clarifying edge pill when hovering a trade whose entry is above/below this zoomed viewport */}
+                    {isFocused && entryEdgeLabel && (
+                      <g
+                        transform={`translate(${entryEdgeX}, ${entryEdgeY})`}
+                        style={{ pointerEvents: 'none' }}
+                      >
+                        <rect
+                          x={0}
+                          y={0}
+                          width={entryEdgeW}
+                          height={17}
+                          rx={3}
+                          fill="#0d1015"
+                          stroke={color}
+                          strokeOpacity={0.85}
+                          strokeWidth={1}
+                        />
+                        <text
+                          x={entryEdgeW / 2}
+                          y={11.8}
+                          textAnchor="middle"
+                          fill={color}
+                          fontSize={9.5}
+                          fontFamily="'JetBrains Mono', monospace"
+                          fontWeight={600}
+                        >
+                          {entryEdgeLabel}
+                        </text>
+                      </g>
+                    )}
 
                     {/* Auto-Avoided Minimal Trajectory PnL Badge + Subtle Leader */}
                     {showBadge && (

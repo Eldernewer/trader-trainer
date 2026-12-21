@@ -3,6 +3,7 @@ import {
   CandleObstacle,
   PlacedTrajectoryBadge,
   ScreenRect,
+  clipSegmentToRect,
   layoutTrajectoryBadges,
   rectOverlapsCandles,
 } from '../trajectoryBadgeLayout';
@@ -177,5 +178,29 @@ describe('layoutTrajectoryBadges (auto K-line occlusion avoidance)', () => {
     expect(rectOverlapsCandles({ x: 620, y: 205, w: 130, h: 20 }, candles)).toBe(true);
     expect(rectOverlapsCandles({ x: 670, y: 205, w: 120, h: 20 }, candles)).toBe(false);
     expect(rectOverlapsCandles({ x: 620, y: 120, w: 130, h: 20 }, candles)).toBe(false);
+  });
+
+  it('anchors badge to the visible exit when entry is far above the viewport (e.g. 1m zoom)', () => {
+    const candles: CandleObstacle[] = [
+      { x: 640, halfW: 4, yTop: 310, yBottom: 370 },
+    ];
+    const [placed, offTop] = layoutTrajectoryBadges(
+      [
+        // Short entry far above the 1m viewport (y1 = -3000), closed at bottom-right (640, 360)
+        { id: 'swing-1m', x1: 200, y1: -3000, x2: 640, y2: 360, badgeW: 78, badgeH: 17 },
+        // Trade completely above the viewport
+        { id: 'above-all', x1: 120, y1: -600, x2: 320, y2: -200, badgeW: 78, badgeH: 17 },
+      ],
+      candles,
+      bounds
+    );
+
+    expect(offTop.visible).toBe(false);
+    expect(placed.visible).toBe(true);
+    expect(placed.anchorX).toBe(640);
+    expect(placed.anchorY).toBe(360);
+    expect(placed.anchorY).toBeGreaterThanOrEqual(bounds.minY);
+    expect(placed.anchorY).toBeLessThanOrEqual(bounds.maxY);
+    expect(clipSegmentToRect(120, -600, 320, -200, 8, 760, 12, 420)).toBeNull();
   });
 });

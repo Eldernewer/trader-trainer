@@ -118,29 +118,59 @@ function findCandleIndexRange(
   return [start, lo];
 }
 
-function clipSegmentMidpoint(
+export interface ClippedSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  clippedStart: boolean;
+  clippedEnd: boolean;
+}
+
+/**
+ * Liang-Barsky 2D segment clipping against an axis-aligned rectangle [minX, maxX] x [minY, maxY].
+ * Returns null if the segment never intersects the viewport.
+ */
+export function clipSegmentToRect(
   x1: number,
   y1: number,
   x2: number,
   y2: number,
   minX: number,
-  maxX: number
-): { anchorX: number; anchorY: number } {
+  maxX: number,
+  minY: number,
+  maxY: number
+): ClippedSegment | null {
   const dx = x2 - x1;
-  if (Math.abs(dx) < 1e-6) {
-    return {
-      anchorX: clamp(x1, minX, maxX),
-      anchorY: (y1 + y2) / 2,
-    };
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+
+  const p = [-dx, dx, -dy, dy];
+  const q = [x1 - minX, maxX - x1, y1 - minY, maxY - y1];
+
+  for (let i = 0; i < 4; i++) {
+    if (Math.abs(p[i]) < 1e-9) {
+      if (q[i] < 0) return null;
+    } else {
+      const r = q[i] / p[i];
+      if (p[i] < 0) {
+        if (r > t1) return null;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return null;
+        if (r < t1) t1 = r;
+      }
+    }
   }
-  const tA = (minX - x1) / dx;
-  const tB = (maxX - x1) / dx;
-  const tEnter = Math.max(0, Math.min(tA, tB));
-  const tExit = Math.min(1, Math.max(tA, tB));
-  const tMid = tEnter <= tExit ? (tEnter + tExit) / 2 : 0.5;
+
   return {
-    anchorX: x1 + dx * tMid,
-    anchorY: y1 + (y2 - y1) * tMid,
+    x1: x1 + t0 * dx,
+    y1: y1 + t0 * dy,
+    x2: x1 + t1 * dx,
+    y2: y1 + t1 * dy,
+    clippedStart: t0 > 1e-6,
+    clippedEnd: t1 < 1 - 1e-6,
   };
 }
 
@@ -197,8 +227,18 @@ export function layoutTrajectoryBadges(
   for (const { item, idx } of indexed) {
     const { id, x1, y1, x2, y2, badgeW, badgeH } = item;
 
-    // Skip trajectories that are completely outside the horizontal viewport
-    if (Math.max(x1, x2) < minX - 16 || Math.min(x1, x2) > maxX + 16) {
+    // Clip trajectory in 2D (both X and Y) so off-screen trades never dump floating badges or ceiling leaders
+    const clipped = clipSegmentToRect(
+      x1,
+      y1,
+      x2,
+      y2,
+      minX,
+      maxX,
+      minY,
+      maxY
+    );
+    if (!clipped) {
       results[idx] = {
         id,
         visible: false,
@@ -206,8 +246,8 @@ export function layoutTrajectoryBadges(
         badgeY: minY,
         badgeW,
         badgeH,
-        anchorX: (x1 + x2) / 2,
-        anchorY: (y1 + y2) / 2,
+        anchorX: clamp((x1 + x2) / 2, minX, maxX),
+        anchorY: clamp((y1 + y2) / 2, minY, maxY),
         leaderX: minX,
         leaderY: minY,
         showLeader: false,
@@ -216,14 +256,12 @@ export function layoutTrajectoryBadges(
       continue;
     }
 
-    const { anchorX, anchorY } = clipSegmentMidpoint(
-      x1,
-      y1,
-      x2,
-      y2,
-      minX + 8,
-      Math.max(minX + 8, maxX - 8)
-    );
+    // If entry is scrolled/zoomed off-screen vertically or horizontally while exit is visible,
+    // anchor the PnL badge right at the visible exit point instead of floating near the top/edge.
+    const entryVerticallyOffscreen = y1 < minY || y1 > maxY;
+    const anchorToExit = clipped.clippedStart && !clipped.clippedEnd && entryVerticallyOffscreen;
+    const anchorX = anchorToExit ? clipped.x2 : (clipped.x1 + clipped.x2) / 2;
+    const anchorY = anchorToExit ? clipped.y2 : (clipped.y1 + clipped.y2) / 2;
     const targetY = clamp(anchorY, minY, maxY);
 
     const xLo = minX;
