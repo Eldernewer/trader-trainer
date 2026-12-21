@@ -6,7 +6,6 @@ import { formatPct, formatUSDT, formatUTC } from './format';
 
 export const PRODUCT_NAME = 'Trader Trainer';
 export const PRODUCT_URL = 'https://tradertrainer.app';
-export const PRODUCT_X_HANDLE = '@HiTraderTrainer';
 
 export function getProductShareUrl(lang: 'zh' | 'en' = 'zh'): string {
   if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
@@ -72,7 +71,7 @@ export function buildShareCopy(input: ShareCardInput): string {
       ``,
       `${PRODUCT_NAME} — Zero-lookahead historical market replay & trading discipline terminal`,
       `Try free: ${shareUrl}`,
-      `${hashtag} ${PRODUCT_X_HANDLE}`,
+      hashtag,
     ].join('\n');
   }
 
@@ -97,7 +96,7 @@ export function buildShareCopy(input: ShareCardInput): string {
     ``,
     `${PRODUCT_NAME} — 真实历史 K 线回放、仓位风控与交易纪律训练终端`,
     `在线免费训练：${shareUrl}`,
-    `${hashtagZh} ${PRODUCT_X_HANDLE}`,
+    hashtagZh,
   ];
 
   return lines.join('\n');

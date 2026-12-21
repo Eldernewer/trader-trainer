@@ -11,7 +11,7 @@
 
 [![Live ZH](https://img.shields.io/badge/在线体验-中文版-00D084?style=flat-square&labelColor=0D1015)](https://tradertrainer.app/zh)
 [![Live EN](https://img.shields.io/badge/LIVE_TERMINAL-EN-F2F4F7?style=flat-square&labelColor=0D1015)](https://tradertrainer.app/en)
-[![X Follow](https://img.shields.io/badge/X-@HiTraderTrainer-1E232D?style=flat-square&labelColor=090A0C)](https://x.com/HiTraderTrainer)
+[![X Follow](https://img.shields.io/badge/X-@SwenChan-1E232D?style=flat-square&labelColor=090A0C)](https://x.com/SwenChan)
 [![Release](https://img.shields.io/github/v/release/swen-chan/trader-trainer?style=flat-square&label=RELEASE&labelColor=090A0C&color=1E232D)](https://github.com/swen-chan/trader-trainer/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/swen-chan/trader-trainer/ci.yml?style=flat-square&label=CI&labelColor=090A0C&color=00D084)](https://github.com/swen-chan/trader-trainer/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-1E232D?style=flat-square&labelColor=090A0C)](https://www.typescriptlang.org/)
@@ -150,7 +150,7 @@ npm run build
 ## 版本日志与联系我们
 
 - 官方网址：[tradertrainer.app/zh](https://tradertrainer.app/zh) · [tradertrainer.app/en](https://tradertrainer.app/en)
-- 官方 X (Twitter)：[@HiTraderTrainer](https://x.com/HiTraderTrainer)
+- 作者 X (Twitter)：[@SwenChan](https://x.com/SwenChan)
 - 官方邮箱：[hi@tradertrainer.app](mailto:hi@tradertrainer.app)
 - Telegram 交易员交流群：[点击加入](https://t.me/+XWix2AWuj2E3YzE1)
 - 更新日志：[CHANGELOG.md](./CHANGELOG.md) · [GitHub Releases](https://github.com/swen-chan/trader-trainer/releases)

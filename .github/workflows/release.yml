@@ -49,7 +49,7 @@ jobs:
           const body = m ? m[1].trim() : 'Release ' + tag + ' — see CHANGELOG.md for details.';
           fs.writeFileSync(
             'release_notes.md',
-            body + '\n\n**Live Terminal**: [tradertrainer.app/en](https://tradertrainer.app/en) · [中文版](https://tradertrainer.app/zh) · [X @HiTraderTrainer](https://x.com/HiTraderTrainer) · [Telegram Community](https://t.me/+XWix2AWuj2E3YzE1)\n'
+            body + '\n\n**Live Terminal**: [tradertrainer.app/en](https://tradertrainer.app/en) · [中文版](https://tradertrainer.app/zh) · [X @SwenChan](https://x.com/SwenChan) · [Telegram Community](https://t.me/+XWix2AWuj2E3YzE1)\n'
           );
           EOF
 
